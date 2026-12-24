@@ -6,7 +6,7 @@ const { damp, clamp, lerp } = MathUtils,
   PAD = 0.25, // 되풀이할 파일의 앞뒤에 덧붙인 길이
   LOOP = { base: 48, power: 48, dark: 24 },
   HOME = 11.2, // 등장 곡에서 배경 음악의 첫 박이 오는 때
-  GAIN = { entrance: 0.8, base: 0.38, power: 0.46, dark: 0.36 };
+  GAIN = { entrance: 0.8, base: 0.46, power: 0.56, dark: 0.36 };
 /** 큰 소리가 날 때 음악을 낮추는 크기와, 분위기를 달구는 정도 */
 const HITS = {
   천둥: [0.55, 0],
@@ -46,6 +46,10 @@ export class Music {
     this.heat = 0;
     this.zero = null; // 배경 음악의 첫 박이 오는 때(ctx 시각)
     this.cue = null; // 등장 곡
+  }
+  /** 등장 곡이 지금 울리고 있는 자리(초). 울리지 않으면 null */
+  get clock() {
+    return this.cue?.s && this.ctx.state === 'running' ? this.ctx.currentTime - this.cue.from : null;
   }
   /** 등장 장면을 시작할 때. 돌고 있던 음악은 물러난다 */
   open() {
@@ -103,7 +107,7 @@ export class Music {
     const now = this.ctx.currentTime;
     if (at !== null && !this.cue) this.open();
     if (this.cue && !this.cue.s && at !== null && this.buf.entrance) {
-      if (at < HOME - 2) Object.assign(this.cue, this.start('entrance', this.fade, GAIN.entrance, now, at));
+      if (at < HOME - 2) Object.assign(this.cue, this.start('entrance', this.fade, GAIN.entrance, now, at), { from: now - at });
       this.zero = now + HOME - at;
     }
     if (!this.cue) this.zero ??= now + 0.1;

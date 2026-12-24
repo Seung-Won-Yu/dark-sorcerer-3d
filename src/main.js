@@ -2446,7 +2446,7 @@ function score(dt) {
   const G = view.name === 'show' && views?.show.G;
   sound.music?.step(dt, {
     at: G && G.phase === 'intro' && !G.hold ? G.t : null,
-    power: Math.max(S.mg, S.fl ? 0.75 : 0, 0.22 * S.sitW),
+    power: Math.max(S.mg, S.fl ? 0.75 : 0, 0.32 * S.sitW),
     dark: hush.k,
     soft: view.name === 'model',
   });

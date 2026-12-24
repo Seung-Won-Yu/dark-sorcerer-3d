@@ -229,6 +229,9 @@ export function setupShow(app) {
     else G.out ||= 1e-3;
   }
   function introStep(dt) {
+    // 느린 기기에서는 장면이 밀리므로 등장 곡의 시각을 따라잡는다. 박자와 타격이 어긋나지 않는다
+    const late = (app.sound()?.music?.clock ?? 0) - G.t - dt;
+    if (late > 0.03) dt += late;
     G.t += dt;
     const t = G.t;
     if (G.hold) {

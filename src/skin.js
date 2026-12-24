@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { seamU, SEAM, LEAKING } from './seam.js';
 /** 인물 재질의 잔결: 천의 올·물 빠짐·흙먼지, 쇠의 잔긁힘·그을음. 그림 파일 없이 켤 때 만들어 쓴다 */
 export const skinU = {
   uTx: { value: null },
@@ -128,16 +129,28 @@ export function dress(m, kind, opt = {}) {
   m.customProgramCacheKey = () => 'skin' + kind;
   m.onBeforeCompile = (s, r) => {
     before?.call(m, s, r);
-    Object.assign(s.uniforms, skinU, partU);
+    Object.assign(s.uniforms, skinU, partU, seamU);
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aSt; varying float vSt; varying vec3 vRp, vRn;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRp = position; vRn = normal; vSt = aSt;');
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute float aSt; uniform float uSeamW[16]; varying float vSt, vSe; varying vec3 vRp, vRn;',
+      )
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvRp = position; vRn = normal; vSt = aSt; vSe = uSeamW[int(aPart+.5)];',
+      );
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', HEAD + (cloth ? '\nfloat dSh = 0.;' : '\nfloat dMe = 0., dRn = .4, dE = 0.;'))
+      .replace(
+        '#include <common>',
+        HEAD + SEAM + (cloth ? '\nfloat dSh = 0.;' : '\nvarying float vSe; float dMe = 0., dRn = .4, dE = 0.;'),
+      )
       .replace('#include <map_fragment>', '#include <map_fragment>\n' + VANISH + '\n' + (cloth ? CLOTH : METAL))
       .replace(
         '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(.06, 1., .22)*dG*dG*3.6;',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(.06, 1., .22)*dG*dG*3.6;' +
+          (cloth
+            ? '\nif(uSeamB+uSeam.x > .003) totalEmissiveRadiance += diffuseColor.rgb*spill(vRp, gl_FrontFacing ? vRn : -vRn)*5.;'
+            : '\n' + LEAKING),
       )
       .replace('#include <normal_fragment_maps>', BUMP)
       .replace(

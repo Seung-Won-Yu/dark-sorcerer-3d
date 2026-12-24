@@ -12,6 +12,7 @@ import { setupViews } from './views.js';
 import { Circle, Shards, magicU, tint, WITCH } from './magic.js';
 import { Storm, skyGlass, stormU, STORM } from './storm.js';
 import { Statues, statueU, STATUE, AT } from './statue.js';
+import { Seams, setLeak } from './seam.js';
 import { Ravens, makeCensers, markFlags, FLAG_PARS, FLAG_MOVE, windU, gust } from './life.js';
 import { unpackHero } from './pack.js';
 import { Cloth, patchChunks } from './cloth.js';
@@ -391,7 +392,7 @@ scene.add(trail);
 
 // ───────── 조작
 /** 지금 화면. tick이 있으면 조작 대신 그 화면이 매 프레임을 맡는다(views.js) */
-const view = { name: 'play', tick: null, near: 1.4, key: null, fov: 38 };
+const view = { name: 'play', still: false, tick: null, near: 1.4, key: null, fov: 38 };
 const input = { keys: new Set(), joy: null, run: false, drag: 0 },
   MAP = {
     ArrowUp: 'u',
@@ -616,6 +617,7 @@ let grip = null,
   bones,
   startPhase = 0,
   startBack = 0,
+  seams,
   tipL,
   midL,
   glow = {},
@@ -1017,6 +1019,7 @@ function dispel() {
   circle.power = 0;
   Object.assign(hush, { on: false, r: -9, k: 0 });
   storm.clear();
+  seams?.clear();
   sorcery(0);
 }
 function sorcery(dt) {
@@ -1746,6 +1749,7 @@ function finish(dt, { want, busy, bk, still, Q, diff, wm, bw, us, g, aw, tw, sw_
   floorU.uHero.value.copy(hero.position);
   if (S.gone > 0.5) floorU.uHero.value.set(0, -9, 1e3);
   sorcery(dt);
+  seams.step(dt, S, { dark: hush.k, still: view.still });
   flash.p *= Math.exp(-flash.d * dt);
   blast.intensity = flash.p < 0.02 ? 0 : flash.p;
   blast.position.addScaledVector(flash.v, dt);
@@ -2089,6 +2093,8 @@ async function load() {
     sk = [],
     from = {};
   bones = Object.fromEntries(H.bones.map((b) => [b.name, b]));
+  seams = new Seams(sparks, bones);
+  setLeak(H.parts);
   let at = 0;
   for (const n of H.order) {
     from[n] = at;
@@ -2344,7 +2350,25 @@ async function load() {
   draw();
   views = setupViews({
     ...{ S, cam, view, ptr, input, hero, bones, motion, clips, scene, camera, renderer, rig, sk, capeU, lessMotion },
-    ...{ begin, dur, finish, put, thud, slope, resize, dispel, attack, rise, fires, gust, lens, mouse, storm, thunder },
+    ...{
+      begin,
+      dur,
+      finish,
+      put,
+      thud,
+      slope,
+      resize,
+      dispel,
+      attack,
+      rise,
+      fires,
+      gust,
+      lens,
+      mouse,
+      storm,
+      thunder,
+      swell: () => seams.swell(),
+    },
     ...{
       stage,
       setStage,
@@ -2448,6 +2472,7 @@ window.demo = {
   L: { key, moon, fireRim, low, bloom, torch },
   storm,
   statues,
+  seams: () => seams,
   thunder,
   hush,
   stage,

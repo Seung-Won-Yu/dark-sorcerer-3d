@@ -199,6 +199,7 @@ export function setupViews(app) {
       hold = M.scrub || !M.play,
       dt = hold ? 0 : real * M.speed,
       was = M.t;
+    view.still = hold; // 한 장씩 볼 때 갑옷 틈의 빛도 그 장에 맞춘다
     S.t += dt;
     M.t += dt;
     if (c.loop) {
@@ -674,6 +675,7 @@ export function setupViews(app) {
     const smooth = from === 'show' && name === 'play' && show.leave();
     if (from === 'show' && !smooth) show.close();
     view.name = name;
+    view.still = false;
     document.body.dataset.view = name;
     if (name !== 'show') delete document.body.dataset.show; // 처음부터 다른 화면으로 들어온 때에도 머리줄이 보이게
     document

@@ -293,6 +293,10 @@ export function setupShow(app) {
       app.attack('마법진');
       G.wait = 2.6;
     }
+    if (to.name === '가슴 갑옷' && !S.att && G.wait <= 0) {
+      app.swell();
+      G.wait = 9;
+    }
     if (to.name === '망토' && !S.att && G.wait <= 0) {
       app.attack('망토젖히기');
       G.wait = 5;

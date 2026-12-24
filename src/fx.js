@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { magicU, WITCH } from './magic.js';
+import { stormU, STORM } from './storm.js';
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 /** 불티: 움직이는 쪽으로 길게 늘어난다. hue 0 불, 1 푸른 번개, 2 녹색 마법. 앞 AMB개는 공중에 떠다닌다 */
@@ -404,6 +405,7 @@ export class Mist {
       uWake: { value: new THREE.Vector3() },
       uFire: { value: fires },
       ...magicU,
+      ...stormU,
     };
     const g = new THREE.InstancedBufferGeometry(),
       S = 13;
@@ -420,9 +422,9 @@ export class Mist {
         uniforms: this.u,
         vertexShader:
           'attribute float h; uniform vec3 uHero; varying vec3 w; varying float k; void main(){ k = h; w = vec3(position.x+uHero.x*.0, h, position.z+uHero.z); gl_Position = projectionMatrix*viewMatrix*vec4(w, 1.); }',
-        fragmentShader: `${WITCH} uniform sampler2D uTx; uniform float uT; uniform vec3 uHero, uWake, uFire[4]; varying vec3 w; varying float k;
+        fragmentShader: `${WITCH} ${STORM} uniform sampler2D uTx; uniform float uT; uniform vec3 uHero, uWake, uFire[4]; varying vec3 w; varying float k;
       void main(){ vec2 d = w.xz-uHero.xz, b = w.xz-uWake.xz; float r = length(d), near = exp(-r*r*1.3), wake = exp(-dot(b, b)*.9); vec2 q = w.xz+vec2(-d.y, d.x)*near*1.2+normalize(b+1e-4)*wake*.5; float a = texture2D(uTx, q*.075+vec2(uT*.011, uT*.006)+k*3.1).g*.62+texture2D(uTx, q*.21-vec2(uT*.017, -uT*.012)+k*7.).g*.38; a = smoothstep(.36, .86, a);
-        a *= (1.-.80*exp(-r*r*3.2))*(1.-.45*wake)*smoothstep(12.5, 5., r)*smoothstep(.5, 2.2, distance(w, cameraPosition))*mix(1., .55, k*3.); vec3 c = vec3(.030, .041, .054); for(int i = 0; i < 4; i++){ vec2 f = w.xz-uFire[i].xz; c += witch(vec3(.17, .055, .013))*exp(-dot(f, f)*.55); } c += vec3(.004, .085, .026)*uMg*exp(-r*r*.16); gl_FragColor = vec4(c*dawn(w.z), a*.42); }`,
+        a *= (1.-.80*exp(-r*r*3.2))*(1.-.45*wake)*smoothstep(12.5, 5., r)*smoothstep(.5, 2.2, distance(w, cameraPosition))*mix(1., .55, k*3.); vec3 c = vec3(.030, .041, .054); if(uSky.x > .003 && a > .01) c += SKYC*uSky.x*(.10+.62*panes(w, uSkyL, .35)); for(int i = 0; i < 4; i++){ vec2 f = w.xz-uFire[i].xz; c += witch(vec3(.17, .055, .013))*exp(-dot(f, f)*.55); } c += vec3(.004, .085, .026)*uMg*exp(-r*r*.16); gl_FragColor = vec4(c*dawn(w.z), a*.42); }`,
       }),
     ));
     m.frustumCulled = false;

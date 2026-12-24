@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id),
   { clamp, damp, lerp, smoothstep, smootherstep } = THREE.MathUtils,
   TURN = 2 * Math.PI,
   wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)),
-  FULL = { room: 1, win: 1, body: 1, eye: 1, turn: 0, key: 1, moon: 1, fire: 1 },
+  FULL = { room: 1, win: 1, body: 1, eye: 1, turn: 0, key: 1, moon: 1, fire: 1, guard: 1 },
   DARK = { room: 0, win: 0, body: 0 },
   HALL = [0, 0, -11]; // 전시하는 자리: 화로 넷 가운데
 /** 보는 자리. at: 몸에서 볼 곳(m), yaw: 앞에서 왼쪽으로 돈 각, box: 화면에 들어와야 할 가로/세로, light: 불빛 배율 */
@@ -84,7 +84,7 @@ const EYES = 0.5,
 
 /** 화면과 단추를 잇고, 화면을 바꾸는 쪽(views.js)이 부를 함수를 돌려준다 */
 export function setupShow(app) {
-  const { S, cam, view, ptr, hero, stage, camera, lessMotion, motion, SEAT, mouse } = app,
+  const { S, cam, view, ptr, hero, stage, storm, camera, lessMotion, motion, SEAT, mouse } = app,
     body = document.body,
     A = new THREE.Vector3(),
     T = new THREE.Vector3();
@@ -226,6 +226,19 @@ export function setupShow(app) {
     }
     stage.front = t < CUT ? 6 : z;
     stage.win = smoothstep(t, 4.4, 7.4);
+    stage.guard = smoothstep(t, RISE - 1.1, RISE - 0.1); // 주인이 일어서기 직전에 석상들이 먼저 눈을 뜬다
+    const at = (s) => t >= s && t - dt < s;
+    if (at(1.5)) storm.flash([[0, 0.8]], { fade: 6 }); // 눈빛만 떠 있던 어둠에서 가면의 윤곽이 드러난다
+    if (at(CUT + 0.12)) {
+      storm.flash(
+        [
+          [0, 1],
+          [0.17, 0.7],
+        ],
+        { bolt: 1, fade: 3.6 },
+      ); // 홀이 처음 보이는 순간
+      app.sound()?.play('천둥', { delay: 0.7, gain: 0.9 });
+    }
     stage.body = 0.1 * smoothstep(t, 3, 4.4) + 0.45 * smoothstep(t, 4.5, 5.8) + 0.45 * smoothstep(t, 6, 8.2);
     if (t >= RISE && !G.rose) {
       G.rose = true;
@@ -265,6 +278,7 @@ export function setupShow(app) {
 
   // ───────── 매 프레임
   function pre(dt) {
+    storm.hold = G.phase !== 'stop'; // 등장 장면의 번개는 위에서 때를 정해 친다
     if (G.phase === 'intro') return introStep(dt);
     const L = to.light,
       moving = G.k < 1,

@@ -81,4 +81,5 @@ SOUND = {"치켜들기": "raise", "내려찍기": "slam", "손뻗기": "gather",
 pre = json.load(open(src + "/sound.json"))
 for n, f in SOUND.items():
     shutil.copy(f"{src}/s_{n}.m4a", f"{out}/sound/{f}.m4a")
-json.dump({n: [f, pre.get(n, 0)] for n, f in SOUND.items()}, open(out + "/sound/index.json", "w"), ensure_ascii=False, indent=1)
+index = {n: [f, pre.get(n, 0)] for n, f in SOUND.items()} | {"천둥": ["thunder1", 0], "먼천둥": ["thunder2", 0]}  # 천둥은 step4_thunder.py로 따로 만든다
+json.dump(index, open(out + "/sound/index.json", "w"), ensure_ascii=False, indent=1)

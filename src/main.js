@@ -10,6 +10,8 @@ import { dress, eyes, detailTexture, skinU, partU } from './skin.js';
 import { Sound } from './sound.js';
 import { setupViews } from './views.js';
 import { Circle, Shards, magicU, tint, WITCH } from './magic.js';
+import { Storm, skyGlass, stormU, STORM } from './storm.js';
+import { Statues, statueU, STATUE, AT } from './statue.js';
 import { Ravens, makeCensers, markFlags, FLAG_PARS, FLAG_MOVE, windU, gust } from './life.js';
 import { unpackHero } from './pack.js';
 import { Cloth, patchChunks } from './cloth.js';
@@ -209,8 +211,19 @@ torch.shadow.bias = -0.0016;
 torch.shadow.normalBias = 0.01;
 torch.shadow.radius = 2.5;
 scene.add(torch, torch.target);
-const flash = { p: 0, d: 5, v: V3() },
-  sky = { p: 0, q: [] };
+const flash = { p: 0, d: 5, v: V3() };
+/** 번개는 화면에 보이는 창 너머에 치고, 창으로 드는 빛과 그림자는 달빛과 같은 쪽에서 온다 */
+const storm = new Storm({
+    camera,
+    hero,
+    light: (v) =>
+      v
+        .set(moon.position.x, moon.position.y - 1, moon.position.z)
+        .applyAxisAngle(rig.up, rig.rotation.y)
+        .normalize(),
+    soft: () => lessMotion.matches,
+  }),
+  statues = new Statues(scene);
 function flare(at, color, power, decay, vel) {
   blast.position.copy(at);
   tint(blast.color, color);
@@ -244,7 +257,7 @@ function floorMaterial(T) {
   });
   m.normalScale.set(0.9, 0.9);
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, floorU, magicU);
+    Object.assign(s.uniforms, floorU, magicU, stormU);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWp;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWp = (modelMatrix*vec4(transformed, 1.)).xyz;');
@@ -259,7 +272,7 @@ function floorMaterial(T) {
       .replace(
         '#include <common>',
         `#include <common>
-      varying vec3 vWp; uniform vec3 uHero, uHit; uniform float uHitT; float heroShade = 1.; ${WITCH}`,
+      varying vec3 vWp; uniform vec3 uHero, uHit; uniform float uHitT; float heroShade = 1.; ${WITCH} ${STORM}`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -269,7 +282,10 @@ function floorMaterial(T) {
       .replace(
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
-      { float d = distance(vWp.xz, uHero.xz), k = mix(.30, 1., heroShade)*(1.-.5*exp(-d*d*5.)); reflectedLight.indirectDiffuse = witch(reflectedLight.indirectDiffuse)*k*dawn(vWp.z); reflectedLight.directDiffuse *= k; reflectedLight.directSpecular *= mix(.5, 1., heroShade); reflectedLight.indirectSpecular *= mix(.4, 1., heroShade); }`,
+      { float d = distance(vWp.xz, uHero.xz), k = mix(.30, 1., heroShade)*(1.-.5*exp(-d*d*5.)); reflectedLight.indirectDiffuse = witch(reflectedLight.indirectDiffuse)*k*dawn(vWp.z); reflectedLight.directDiffuse *= k; reflectedLight.directSpecular *= mix(.5, 1., heroShade); reflectedLight.indirectSpecular *= mix(.4, 1., heroShade); }
+      if(uSky.x > .003){ vec3 N = normalize(mix(vec3(0., 1., 0.), inverseTransformDirection(normal, viewMatrix), .55)), R = reflect(normalize(vWp-cameraPosition), N); float s = mix(.15, 1., heroShade);
+        reflectedLight.directDiffuse += BRDF_Lambert(diffuseColor.rgb)*SKYC*uSky.x*(95.*uSkyL.y*panes(vWp, uSkyL, .09)*s+1.);
+        reflectedLight.directSpecular += SKYC*uSky.x*(.02+.4*pow(1.-max(R.y, 0.), 5.))*1.7*(1.-.8*roughnessFactor)*panes(vWp, R, .7)*s; }`,
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -805,7 +821,15 @@ function strike(A, i) {
     flare(tip, FIRE, 20, 2.6);
     gust(hero.position, 0.7);
     ravens.shock(hero.position, 22);
-    sky.q.push([S.t + 0.1, 1], [S.t + 0.34, 0.6], [S.t + 1.25, 0.7]);
+    storm.flash(
+      [
+        [0.1, 1],
+        [0.34, 0.6],
+        [1.25, 0.7],
+      ],
+      { bolt: 1 },
+    );
+    storm.after(0.3, () => statues.flare(1));
     cam.shake = 0.7;
   } else if (A.n === '겨누기') {
     flare(tip, FIRE, 15, 2.2, dirS.clone().multiplyScalar(9));
@@ -825,7 +849,13 @@ function strike(A, i) {
       sparks.burst(v2, 160, 1.5, 7, { hue: 2, g: 3, life: 1.1 });
       bolts.fire(2.6, 0.7, 2);
       flare(v2, WITCHFIRE, 26, 2.4);
-      sky.q.push([S.t + 0.05, 0.8], [S.t + 0.3, 0.5]);
+      storm.flash(
+        [
+          [0.05, 0.8],
+          [0.3, 0.5],
+        ],
+        { bolt: 0.8 },
+      );
       gust(hero.position, 1.5);
       ravens.shock(hero.position, 22);
       cam.shake = 1;
@@ -902,6 +932,47 @@ const hush = { on: false, z: 0, r: -9, k: 0 },
   REACH = 52;
 function fires(lit) {
   hush.on = !lit;
+  if (!lit && view.name === 'play') storm.next = Math.min(storm.next, storm.t + 3.4); // 다 꺼진 어둠 속에 번개가 한 번 친다
+}
+/** 번개와 천둥. 가까우면 줄기가 보이고 천둥이 바로 따라오고, 멀면 구름만 밝아지고 한참 뒤에 낮게 울린다 */
+function thunder(near = Math.random() < (hush.on ? 0.65 : 0.45)) {
+  const wait = hush.on ? rnd(8, 15) : rnd(14, 26),
+    late = near ? rnd(0.35, 1.2) : rnd(1.8, 3.4);
+  if (near)
+    storm.flash(
+      [
+        [0, 1],
+        [rnd(0.12, 0.2), 0.8],
+      ],
+      { bolt: 1, fade: 5, wait },
+    );
+  else
+    storm.flash(
+      [
+        [0, 0.3],
+        [rnd(0.3, 0.5), 0.22],
+      ],
+      { fade: 2.4, wait },
+    );
+  sound?.play(near ? '천둥' : '먼천둥', { delay: late, gain: near ? 1.05 - 0.3 * late : 0.8, rate: rnd(0.92, 1.06) });
+  storm.after(0.25, () => statues.flare(near ? 1 : 0.3));
+  if (!near) return;
+  ravens.shock(hero.position, 9);
+  storm.after(late, () => {
+    cam.shake = Math.max(cam.shake, 0.42 - 0.2 * late);
+    gust(hero.position, 0.35);
+  });
+}
+/** 폭풍은 조작 화면에서 저절로 이어진다. 전시 화면은 show.js가 때를 정하고, 동작·모델링 보기에서는 치지 않는다 */
+function weather(dt) {
+  const on = view.name === 'play' || (view.name === 'show' && !storm.hold);
+  if (on && storm.t > storm.next && !S.att) thunder();
+  storm.step(dt);
+  statues.step(dt, S.t, (i) => {
+    const d = Math.hypot(AT[i].x - hero.position.x, AT[i].z - hero.position.z),
+      dark = hush.r > 0 && Math.abs(AT[i].z - hush.z) < hush.r ? 1 : 0;
+    return stage.guard * Math.max(0.75 * (1 - smoothstep(d, 7, 12)), 0.8 * S.sitW, dark, S.mg);
+  });
 }
 /** 불은 가까운 화로부터 하나씩 꺼지고, 다시 켤 때는 먼 데서부터 살아나 다가온다 */
 function snuff(dt) {
@@ -945,6 +1016,7 @@ function dispel() {
   Object.assign(S, { mg: 0, mgHold: 0, gone: 0, fl: false });
   circle.power = 0;
   Object.assign(hush, { on: false, r: -9, k: 0 });
+  storm.clear();
   sorcery(0);
 }
 function sorcery(dt) {
@@ -1678,11 +1750,9 @@ function finish(dt, { want, busy, bk, still, Q, diff, wm, bw, us, g, aw, tw, sw_
   blast.intensity = flash.p < 0.02 ? 0 : flash.p;
   blast.position.addScaledVector(flash.v, dt);
   flash.v.multiplyScalar(Math.exp(-2 * dt));
-  sky.q = sky.q.filter(([at, p]) => at > S.t || ((sky.p = Math.max(sky.p, p)), false));
-  sky.p *= Math.exp(-7 * dt);
-  const lit = 1 + sky.p * 2.2;
-  panes.forEach(([m, k]) => m.color.setScalar(k * lit * stage.win));
-  moon.intensity = 6.4 * (1 + sky.p * 0.9);
+  weather(dt);
+  panes.forEach(([m, k]) => m.color.setScalar(k * stage.win));
+  moon.intensity = 6.4;
   dust.step(dt);
   mist.step(dt, S.t, hero.position);
   bolts.step(dt, tip, camera.position);
@@ -1789,18 +1859,18 @@ function aimCamera(dt, { want, busy, bk, Q, us, sw_, ix, iy }) {
   camera.position.y += Math.sin(S.t * 93 + 1) * sh;
   camera.lookAt(cam.at);
 }
-/** 무대 불: 방(front까지 켜짐), 창밖 달빛, 인물, 눈빛의 밝기. 전시 화면만 바꾸고, 나가면 천천히 1로 돌아온다 */
-const stage = { front: -1e3, room: 1, win: 1, body: 1, eye: 1, turn: 0, key: 1, moon: 1, fire: 1 };
+/** 무대 불: 방(front까지 켜짐), 창밖 달빛, 인물, 눈빛, 석상 눈(guard)의 밝기. 전시 화면만 바꾸고, 나가면 천천히 1로 돌아온다 */
+const stage = { front: -1e3, room: 1, win: 1, body: 1, eye: 1, turn: 0, key: 1, moon: 1, fire: 1, guard: 1 };
 function setStage() {
   magicU.uDawn.value.set(stage.front, stage.room, hush.z, hush.r);
-  scene.environmentIntensity = 1.3 * stage.body;
-  scene.fog.color.setRGB(...FOG).multiplyScalar(stage.win);
+  scene.environmentIntensity = 1.3 * stage.body + 0.3 * storm.p;
+  scene.fog.color.setRGB(...FOG).multiplyScalar(stage.win + 0.55 * storm.p);
   if (view.name !== 'model') scene.background.copy(scene.fog.color);
 }
 function lights(dt) {
   snuff(dt);
   if (view.name !== 'show')
-    for (const k of ['room', 'win', 'body', 'eye', 'key', 'moon', 'fire', 'turn']) {
+    for (const k of ['room', 'win', 'body', 'eye', 'key', 'moon', 'fire', 'turn', 'guard']) {
       const to = k === 'turn' ? 0 : hush.on ? (DUSK[k] ?? 1) : 1;
       stage[k] = Math.abs(stage[k] - to) < 0.004 ? to : damp(stage[k], to, 3.2, dt);
     }
@@ -1822,6 +1892,7 @@ function lights(dt) {
     for (const l of [key, low, fireRim, moon, ember, torch]) l.intensity *= stage.body;
     glow.ember.emissiveIntensity *= stage.body * (1 + 0.6 * hush.k);
     for (const l of [ember, torch]) l.intensity *= 1 + 1.6 * hush.k; // 어두울수록 지팡이 불씨가 둘레를 밝힌다
+    moon.intensity += 11 * storm.p; // 번개는 무대 불빛이 꺼져 있어도 인물의 윤곽을 드러낸다
   }
   const z0 = hero.position.z,
     near = (x, off) => {
@@ -2140,13 +2211,13 @@ async function load() {
   const [lit, wl, wr, fc, fr, fnm, fli, tlit, elit, efl, wbig] = tx.slice(9);
   hall.scene.updateMatrixWorld(true);
   const NOISE = `#include <common>
-    float wh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1)))*43758.5453); } float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(wh(i), wh(i+vec2(1, 0)), f.x), mix(wh(i+vec2(0, 1)), wh(i+vec2(1, 1)), f.x), f.y); } varying vec3 vWq; uniform vec3 uHero; ${WITCH}`;
+    float wh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1)))*43758.5453); } float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(wh(i), wh(i+vec2(1, 0)), f.x), mix(wh(i+vec2(0, 1)), wh(i+vec2(1, 1)), f.x), f.y); } varying vec3 vWq; uniform vec3 uHero; ${WITCH} ${STORM} ${STATUE}`;
   /** 구운 빛을 그대로 쓰는 돌. shade면 인물 발밑을 어둡게 한다 */
   const stone = (map, gain, floorLevel = 0, amb = 1, flags = false) => {
     const m = new THREE.MeshBasicMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide });
     m.customProgramCacheKey = () => 'stone' + gain + floorLevel + amb + flags;
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, magicU, windU, { uHero: floorU.uHero });
+      Object.assign(s.uniforms, magicU, windU, stormU, statueU, { uHero: floorU.uHero });
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vWq;' + (flags ? FLAG_PARS : ''))
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (flags ? FLAG_MOVE : ''))
@@ -2162,7 +2233,9 @@ async function load() {
       s.fragmentShader = s.fragmentShader.replace('#include <common>', NOISE).replace(
         '#include <map_fragment>',
         `{ vec4 t = texture2D(map, vMapUv); vec2 g = vMapUv*900.; float n = wn(g)*.5+wn(g*2.3)*.3+wn(g*5.1)*.2; vec3 c = pow(t.rgb, vec3(3.5))*4.*${gain.toFixed(2)}*(.72+.56*n)+vec3(.0050, .0078, .0110)*${amb.toFixed(2)}*(.45+1.1*n);
-    ${floorLevel ? 'if(vWq.y < .8 && uHero.y > .01){ vec2 d = vWq.xz-uHero.xz; c *= 1.-.62*exp(-dot(d, d)*4.5); }' : ''} diffuseColor = vec4(witch(c)*dawn(vWq.z), t.a); }`,
+    ${floorLevel ? 'if(vWq.y < .8 && uHero.y > .01){ vec2 d = vWq.xz-uHero.xz; c *= 1.-.62*exp(-dot(d, d)*4.5); }' : ''} c = witch(c)*dawn(vWq.z);
+    if(uSky.x > .003){ vec3 N = cross(dFdx(vWq), dFdy(vWq)); N *= sign(dot(N, cameraPosition-vWq))/max(length(N), 1e-9); float k = dot(N, uSkyL); if(k > .02) k *= panes(vWq+N*.03, uSkyL, .09); c += pow(t.rgb, vec3(1.6))*(.7+.6*n)*SKYC*uSky.x*(.20+5.5*max(k, 0.)); }
+    ${floorLevel ? 'c += pow(t.rgb, vec3(1.4))*eyeGlow(vWq)*.9;' : ''} diffuseColor = vec4(c, t.a); }`,
       );
     };
     return m;
@@ -2186,7 +2259,7 @@ async function load() {
     if (o.isMesh) still(new THREE.Mesh(o.geometry, stone(tlit, 1.7, 1, 0.8)));
   });
   {
-    const m = new THREE.MeshBasicMaterial({ map: wbig });
+    const m = skyGlass(wbig);
     panes.push([m, 2.6]);
     const w = new THREE.Mesh(new THREE.PlaneGeometry(6.9, 10.5), m);
     w.position.y = 7.2;
@@ -2202,7 +2275,7 @@ async function load() {
       p = g.attributes.position;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5 - p.getZ(i) / BAY, 0.5 + p.getY(i) / 6.1);
     g.translate(x, 4.95, -BAY / 2);
-    const mt = new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide });
+    const mt = skyGlass(t, THREE.DoubleSide);
     panes.push([mt, 3.6]);
     const m = new THREE.InstancedMesh(g, mt, 9);
     m.frustumCulled = false;
@@ -2257,7 +2330,13 @@ async function load() {
   resize();
   cam.at.set(0, 1.12, -11);
   tick(1 / 60);
-  bolts.mesh.visible = coldBolts.mesh.visible = trail.visible = circle.mesh.visible = shards.mesh.visible = true; // 처음 쓸 때 끊기지 않게 미리 한 번 그려 둔다
+  bolts.mesh.visible =
+    coldBolts.mesh.visible =
+    trail.visible =
+    circle.mesh.visible =
+    shards.mesh.visible =
+    statues.mesh.visible =
+      true; // 처음 쓸 때 끊기지 않게 미리 한 번 그려 둔다
   renderer.setRenderTarget(composer.renderTarget1); // 실제로 그리는 곳을 정해 두어야 같은 재질을 두 번 준비하지 않는다
   const compiled = renderer.compileAsync(scene, camera);
   renderer.setRenderTarget(null);
@@ -2265,7 +2344,7 @@ async function load() {
   draw();
   views = setupViews({
     ...{ S, cam, view, ptr, input, hero, bones, motion, clips, scene, camera, renderer, rig, sk, capeU, lessMotion },
-    ...{ begin, dur, finish, put, thud, slope, resize, dispel, attack, rise, fires, gust, lens, mouse },
+    ...{ begin, dur, finish, put, thud, slope, resize, dispel, attack, rise, fires, gust, lens, mouse, storm, thunder },
     ...{
       stage,
       setStage,
@@ -2367,6 +2446,11 @@ window.demo = {
   scene,
   renderer,
   L: { key, moon, fireRim, low, bloom, torch },
+  storm,
+  statues,
+  thunder,
+  hush,
+  stage,
   capeU,
   ratio: () => ratio,
   setRatio: (r) => {

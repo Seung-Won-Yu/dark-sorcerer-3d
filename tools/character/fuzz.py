@@ -1,0 +1,21 @@
+"""모직 보풀: 천의 점마다 짧은 털 뭉치를 세운다. 점 번호에 붙으므로 움직여도 깜빡이지 않는다. 렌더에만 나온다"""
+import bpy, math, numpy as np
+def tuft(name, n, L, R, w, mat, seed):
+    """털 뭉치: 반지름 R 안에 흩어진 가는 털 n가닥. 눕고 휘어 있다"""
+    r = np.random.default_rng(seed); V, F = [], []
+    for i in range(n):
+        a, q = r.uniform(0, 2*math.pi), R*math.sqrt(r.uniform(0, 1)); p = np.array([q*math.cos(a), q*math.sin(a), -.0006]); h = r.uniform(0, 2*math.pi); d = np.array([math.cos(h), math.sin(h), 0]); l = L*r.lognormal(0, .45); le = r.uniform(.7, 1.9); cu = r.uniform(-1.4, 1.4); sd = np.array([-d[1], d[0], 0]); k = len(V)
+        for t in (0, .35, .7, 1.): c = p+(d*le*t+sd*cu*t*t*.6)*l*.6+np.array([0, 0, 1.])*l*(t-.42*t*t); s = sd*w*(1-.8*t)*.5; V += [c-s, c+s]
+        F += [(k+2*j, k+2*j+1, k+2*j+3, k+2*j+2) for j in range(3)]
+    me = bpy.data.meshes.new(name); me.from_pydata([tuple(v) for v in V], [], F); me.materials.append(mat); return bpy.data.objects.new(name, me)
+def wear(o, col, n=16):
+    """털 재질은 천과 같은 빛깔, 털이 설 자리는 겉면의 후드·목 천·어깨와 단 근처"""
+    me = o.data; N = len(me.vertices); r = np.empty(N*3, np.float32); me.attributes["rest"].data.foreach_get("vector", r); z = r.reshape(-1, 3)[:, 2]; h = np.empty(N, np.float32); me.attributes["hemi"].data.foreach_get("value", h); e = .06-h
+    k = np.clip((z-1.30)/.25, 0, 1)*.9+(e < .012)*.5+.10; a = me.attributes.get("fz") or me.attributes.new("fz", "FLOAT", "POINT"); a.data.foreach_set("value", np.clip(k, 0, 1).astype(np.float32))
+    m = bpy.data.materials.get("보풀") or bpy.data.materials.new("보풀"); m.use_nodes = True; b = next(x for x in m.node_tree.nodes if x.type == "BSDF_PRINCIPLED"); b.inputs["Base Color"].default_value = (*col, 1); b.inputs["Roughness"].default_value = .8; b.inputs["Specular IOR Level"].default_value = .2; b.inputs["Transmission Weight"].default_value = 0; m.use_backface_culling = False
+    cl = bpy.data.collections.get("보풀뭉치") or bpy.data.collections.new("보풀뭉치"); [cl.objects.link(tuft(f"털뭉치{i}", n, .0030, .0036, .00010, m, i+3)) for i in range(4 if not cl.objects else 0)]
+    g = bpy.data.node_groups.new("보풀", "GeometryNodeTree"); g.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry"); g.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry"); nw = lambda t, **q: (lambda x: ([setattr(x, a, b) for a, b in q.items()], x)[1])(g.nodes.new(t)); L = g.links.new
+    i, out = nw("NodeGroupInput"), nw("NodeGroupOutput"); view = nw("GeometryNodeIsViewport"); sw = nw("GeometryNodeSwitch", input_type="GEOMETRY"); jo = nw("GeometryNodeJoinGeometry"); ins = nw("GeometryNodeInstanceOnPoints"); at = nw("GeometryNodeInputNamedAttribute", data_type="FLOAT"); at.inputs[0].default_value = "fz"; rn = nw("FunctionNodeRandomValue", data_type="FLOAT"); cmp_ = nw("ShaderNodeMath", operation="GREATER_THAN"); L(at.outputs[0], cmp_.inputs[0]); L(rn.outputs[1], cmp_.inputs[1])
+    nm = nw("GeometryNodeInputNormal"); al = nw("FunctionNodeAlignRotationToVector", axis="Z"); L(nm.outputs[0], al.inputs["Vector"]); rz = nw("FunctionNodeRandomValue", data_type="FLOAT"); rz.inputs[3].default_value = 6.283; rz.inputs["Seed"].default_value = 5; ro = nw("FunctionNodeRotateRotation", rotation_space="LOCAL"); ax = nw("FunctionNodeAxisAngleToRotation"); ax.inputs[0].default_value = (0, 0, 1); L(rz.outputs[1], ax.inputs[1]); L(al.outputs[0], ro.inputs[0]); L(ax.outputs[0], ro.inputs[1]); sc = nw("FunctionNodeRandomValue", data_type="FLOAT"); sc.inputs[2].default_value = .55; sc.inputs[3].default_value = 1.35; sc.inputs["Seed"].default_value = 9
+    ci = nw("GeometryNodeCollectionInfo"); ci.inputs[0].default_value = cl; ci.inputs[1].default_value = True; L(i.outputs[0], ins.inputs["Points"]); L(cmp_.outputs[0], ins.inputs["Selection"]); L(ci.outputs[0], ins.inputs["Instance"]); ins.inputs["Pick Instance"].default_value = True; L(ro.outputs[0], ins.inputs["Rotation"]); L(sc.outputs[1], ins.inputs["Scale"]); L(i.outputs[0], jo.inputs[0]); L(ins.outputs[0], jo.inputs[0]); L(view.outputs[0], sw.inputs[0]); L(jo.outputs[0], sw.inputs[1]); L(i.outputs[0], sw.inputs[2]); L(sw.outputs[0], out.inputs[0])
+    q = o.modifiers.new("보풀", "NODES"); q.node_group = g; q.show_viewport = True; print("INS 보풀 자리", int((k > .5).sum()), "점", N)

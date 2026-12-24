@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>암흑의 마법사 — Dark Sorcerer 3D</title>
+    <meta
+      name="description"
+      content="초록 망토를 두른 갑옷 마법사를 브라우저에서 직접 움직여 보세요. 동작 22가지와 모델링을 하나씩 뜯어 볼 수 있습니다."
+    />
+    <meta name="theme-color" content="#07090b" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="암흑의 마법사 — Dark Sorcerer 3D" />
+    <meta property="og:description" content="브라우저에서 직접 움직이는 3D 캐릭터. 마법, 비행, 순간이동, 왕좌까지 동작 22가지." />
+    <meta property="og:url" content="https://seung-won-yu.github.io/dark-sorcerer-3d/" />
+    <meta property="og:image" content="https://seung-won-yu.github.io/dark-sorcerer-3d/docs/preview.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="./docs/icon.svg" type="image/svg+xml" />
+    <link rel="modulepreload" href="./lib/three.core.js" />
+    <link rel="modulepreload" href="./lib/three.module.js" />
+    <link rel="modulepreload" href="./src/main.js" />
+    <link rel="modulepreload" href="./src/assets.js" />
+    <link rel="stylesheet" href="./src/style.css" />
+    <script type="importmap">
+      { "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/jsm/" } }
+    </script>
+  </head>
+  <body data-view="play">
+    <canvas id="c" tabindex="-1" aria-label="암흑의 마법사 3D 화면"></canvas>
+    <header class="bar">
+      <h1>암흑의 마법사 <span lang="en">Dark Sorcerer</span></h1>
+      <nav aria-label="화면 고르기">
+        <button data-view-to="play" aria-current="page">조작하기</button>
+        <button data-view-to="motion">동작 보기</button>
+        <button data-view-to="model">모델링 보기</button>
+      </nav>
+      <div class="right">
+        <span class="tip">끌어서 둘러보기 · 휠로 거리 조절</span>
+        <a href="https://github.com/Seung-Won-Yu/dark-sorcerer-3d" target="_blank" rel="noopener">GitHub</a>
+        <button id="snd" aria-pressed="true">소리 켜짐</button>
+      </div>
+    </header>
+    <div class="hud">
+      <div class="move" aria-label="이동">
+        <span></span><button data-k="u" aria-label="앞으로">↑</button><span></span>
+        <button data-k="l" aria-label="왼쪽으로">←</button><button data-k="d" aria-label="뒤로">↓</button
+        ><button data-k="r" aria-label="오른쪽으로">→</button>
+      </div>
+      <div id="stick" aria-label="이동 조작판"><div id="knob"></div></div>
+      <div class="side">
+        <button class="act" data-k="run">뛰기 <kbd>Shift</kbd></button>
+        <button class="act" data-k="back">뒷걸음 <kbd>X</kbd></button>
+        <button class="act" data-act="왕좌" id="seat">왕좌 앉기 <kbd>F</kbd></button>
+        <button class="act" data-act="치켜들기">번개 부르기 <kbd>U</kbd></button>
+        <button class="act" data-act="손뻗기">기운 모으기 <kbd>I</kbd></button>
+        <button class="act" data-act="마법진">마법진 <kbd>O</kbd></button>
+        <button class="act" data-act="부양" id="fly">떠오르기 <kbd>Space</kbd></button>
+        <button class="act" data-act="순간이동">순간이동 <kbd>E</kbd></button>
+        <button class="act" data-act="피격">공격 맞기 <kbd>H</kbd></button>
+        <button class="act" data-act="베기">베기 <kbd>J</kbd></button>
+        <button class="act" data-act="내려찍기">내려찍기 <kbd>K</kbd></button>
+        <button class="act" data-act="겨누기">불꽃 쏘기 <kbd>L</kbd></button>
+      </div>
+    </div>
+    <section class="panel in-motion" aria-label="동작 목록" id="clips"></section>
+    <section class="deck in-motion" aria-label="동작 재생">
+      <div class="now">
+        <h2 id="clipname"></h2>
+        <p id="clipnote"></p>
+      </div>
+      <div class="track">
+        <button id="playpause">멈춤</button>
+        <div class="seek">
+          <div id="marks" aria-hidden="true"></div>
+          <input id="seek" type="range" min="0" max="1000" value="0" aria-label="재생 위치" />
+        </div>
+        <output id="frame"></output>
+      </div>
+      <div class="opts">
+        <div class="set" role="group" aria-label="속도">
+          <button data-speed="0.25">¼배</button><button data-speed="0.5">½배</button><button data-speed="1">1배</button>
+        </div>
+        <div class="set" role="group" aria-label="보는 방향">
+          <button data-angle="0">앞</button><button data-angle="1.5708">옆</button><button data-angle="3.1416">뒤</button>
+        </div>
+        <button id="loop">반복</button>
+        <button id="path">궤적</button>
+        <p id="legend" hidden>
+          <i style="--c: #ff9a4c"></i>지팡이 끝 <i style="--c: #59f08a"></i>왼손 <i style="--c: #b9c4d0"></i>두 발
+        </p>
+      </div>
+    </section>
+    <section class="panel in-model" aria-label="모델링 살펴보기">
+      <div class="group looks" role="group" aria-label="보는 방식">
+        <h2>보는 방식</h2>
+        <button class="row" data-look="final">완성</button><button class="row" data-look="clay">형태만</button
+        ><button class="row" data-look="color">색만</button><button class="row" data-look="part">부품별 색</button
+        ><button class="row" data-look="wire">철망</button><button class="row" data-look="bone">뼈대</button
+        ><button class="row" data-look="bend">표면 굴곡</button><button class="row" data-look="rough">거칠기·금속</button>
+      </div>
+      <div class="group" id="parts" role="group" aria-label="부품">
+        <h2>부품 <em>삼각형 수</em></h2>
+      </div>
+    </section>
+    <section class="deck in-model" aria-label="모델 조절">
+      <dl id="stats"></dl>
+      <div class="sliders">
+        <label>벌리기 <input id="explode" type="range" min="0" max="100" value="0" /></label>
+        <label>빛 방향 <input id="lamp" type="range" min="-180" max="180" value="0" /></label>
+      </div>
+      <div class="opts">
+        <button id="spin">천천히 돌리기</button>
+        <button id="all" hidden>부품 모두 보기</button>
+      </div>
+    </section>
+    <div id="load" role="status">
+      <p class="name">암흑의 마법사</p>
+      <div><i id="bar"></i></div>
+      <span id="msg">불러오는 중</span>
+      <button id="again" hidden onclick="location.reload()">다시 불러오기</button>
+    </div>
+    <noscript
+      ><p style="position: fixed; inset: 0; display: grid; place-content: center">이 화면은 JavaScript가 필요합니다.</p></noscript
+    >
+    <script>
+      // 3D를 켜지 못하는 기기에서도 이유를 알려 준다
+      addEventListener('error', (e) => {
+        if (document.body.classList.contains('ready') || !e.message) return;
+        document.getElementById('msg').textContent = /WebGL/i.test(e.message)
+          ? '이 브라우저에서는 3D 화면(WebGL)을 켤 수 없습니다.'
+          : '불러오지 못했습니다: ' + e.message;
+        document.getElementById('again').hidden = false;
+      });
+    </script>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

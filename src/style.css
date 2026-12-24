@@ -232,6 +232,7 @@ nav a {
   gap: 16px;
 }
 .right button {
+  white-space: nowrap;
   height: 32px;
   padding: 0 12px;
   font-size: 13px;
@@ -240,8 +241,13 @@ nav a {
   background: var(--glass);
   border-color: var(--line);
 }
-.right button[aria-pressed='false'] {
+.right button[aria-pressed='false'],
+.right button:disabled {
   color: var(--dim);
+}
+.right button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 .right a {
   pointer-events: auto;
@@ -266,6 +272,35 @@ body:not([data-view='model']) .in-model {
 }
 
 /* ───────── 전시: 왼쪽 아래 이름표 하나와, 지나온 자리를 알려 주는 줄 하나 */
+/* 첫 화면: 받는 중 표시가 있던 자리에 그대로 들어가기 단추가 놓인다 */
+#gate {
+  position: fixed;
+  inset: 62svh 0 0;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 16px;
+  pointer-events: none;
+  z-index: 3;
+  transition:
+    opacity 0.5s,
+    visibility 0s 0.5s;
+}
+body:not([data-hold]) #gate {
+  opacity: 0;
+  visibility: hidden;
+}
+#enter {
+  pointer-events: auto;
+  height: 46px;
+  padding: 0 34px;
+  font-size: 16px;
+  border-color: var(--ember);
+}
+#gate p:last-child {
+  color: var(--dim);
+  font-size: 13px;
+}
 #skip {
   position: fixed;
   right: max(28px, env(safe-area-inset-right));
@@ -364,6 +399,7 @@ body[data-show='intro']::after {
   visibility: hidden;
 }
 body:not([data-show='intro']) #skip,
+body[data-hold] #skip,
 body:not(.ready) .show {
   display: none;
 }
@@ -633,14 +669,15 @@ input[type='range']::-moz-range-thumb {
   position: fixed;
   inset: 0;
   display: grid;
-  place-content: center;
+  padding-top: 62svh;
+  align-content: start;
   justify-items: center;
   gap: 16px;
   background: #07090b;
   transition: opacity 0.9s;
   z-index: 5;
 }
-#load .name {
+.name {
   font:
     400 30px/1.2 'AppleMyungjo',
     'Nanum Myeongjo',
@@ -719,6 +756,11 @@ input[type='range']::-moz-range-thumb {
     display: none;
   }
 }
+@media (max-width: 350px) {
+  .right a {
+    display: none;
+  }
+}
 /* 세로 휴대폰: 목록이 아래로 내려와 옆으로 밀어 고르는 줄이 된다 */
 @media (max-width: 760px) {
   :root {
@@ -779,8 +821,15 @@ input[type='range']::-moz-range-thumb {
     height: 44px;
     padding: 0 8px;
   }
+  .right {
+    gap: 8px;
+  }
+  .right a {
+    margin-right: 4px;
+  }
   .right button {
     height: 40px;
+    padding: 0 10px;
   }
   .hud {
     inset-inline: var(--edge) max(16px, env(safe-area-inset-right));
@@ -898,6 +947,7 @@ input[type='range']::-moz-range-thumb {
   .panel,
   .deck,
   #tag,
+  #gate,
   #load {
     transition: none;
   }

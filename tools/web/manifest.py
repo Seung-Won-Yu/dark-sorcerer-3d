@@ -17,4 +17,4 @@ for d, _, names in os.walk(root + "/assets"):
         found[os.path.relpath(p, root + "/assets")] = [len(b), hashlib.sha1(b).hexdigest()[:8]]
 lines = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v)}" for k, v in sorted(found.items()))
 open(root + "/src/manifest.js", "w").write("// tools/web/manifest.py가 만든다. [크기, 내용 지문]\nexport const files = {\n" + lines + ",\n};\n")
-print(len(found), "개", round(sum(v[0] for v in found.values()) / 1e6, 2), "MB, 처음에 받는 것", round(sum(v[0] for k, v in found.items() if "/hi/" not in k) / 1e6, 2), "MB")
+print(len(found), "개", round(sum(v[0] for v in found.values()) / 1e6, 2), "MB, 처음에 받는 것", round(sum(v[0] for k, v in found.items() if "/hi/" not in k and "/music/" not in k) / 1e6, 2), "MB")

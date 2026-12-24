@@ -97,6 +97,8 @@ export function setupShow(app) {
     out: 0, // 등장 장면을 끝내며 어두워지기 시작한 뒤의 시간
     rose: false,
     rest: 0, // 다 일어선 뒤 머문 시간
+    hold: false, // 첫 화면: 어둠 속에 눈빛만 켜 두고 들어오기를 기다린다
+    glow: 0,
     wait: 0,
     px: 0,
     py: 0,
@@ -185,9 +187,12 @@ export function setupShow(app) {
   const step = (d) => go(G.i + d);
 
   // ───────── 등장
-  function intro() {
+  function intro(hold = false) {
     G.phase = 'intro';
-    G.t = G.out = G.i = 0;
+    G.t = G.out = G.i = G.glow = 0;
+    G.hold = hold;
+    body.toggleAttribute('data-hold', hold);
+    if (!hold) app.sound()?.music?.open();
     G.rose = false;
     Object.assign(S, { sit: { m: 'on', t: 0 }, sitW: 1, last: 'on', lastT: 0, head: 0, chin: true, chinW: 1 });
     hero.position.copy(SEAT);
@@ -203,22 +208,43 @@ export function setupShow(app) {
     app.dispel();
     Object.assign(stage, FULL, DARK, { front: -1e3 });
     G.phase = 'stop';
+    G.hold = false;
+    body.removeAttribute('data-hold');
+    app.sound()?.music?.close();
     G.i = 0;
     now.yaw = STOPS[0].yaw;
     go(0, true);
   }
+  /** 누르고 들어온다. 이때부터 소리를 낼 수 있어 등장 곡과 장면이 함께 시작된다 */
+  function enter() {
+    if (!G.hold) return;
+    G.hold = false;
+    G.t = 0;
+    body.removeAttribute('data-hold');
+    app.sound()?.music?.open();
+  }
   function skip() {
-    if (G.phase === 'intro' && !G.out) G.out = 1e-3;
+    if (G.phase !== 'intro') return;
+    if (G.hold) enter();
+    else G.out ||= 1e-3;
   }
   function introStep(dt) {
     G.t += dt;
     const t = G.t;
+    if (G.hold) {
+      stage.front = 6;
+      stage.win = stage.guard = stage.body = 0;
+      stage.eye = G.glow = 0.8 * smoothstep(t, 0.4, 2) * (0.88 + 0.12 * Math.sin(t * 1.6)); // 숨 쉬듯 밝아졌다 어두워진다
+      return;
+    }
+    G.glow *= Math.exp(-9 * dt);
     // 눈빛이 켜졌다가 한 번 감기고, 홀이 보일 때 다시 뜬다
     stage.eye =
       t < CUT
         ? (1.5 * smoothstep(t, EYES, EYES + 0.35) - 0.5 * smoothstep(t, EYES + 0.4, EYES + 1.1)) *
           (1 - smoothstep(t, CUT - 0.35, CUT - 0.1))
         : 1.4 * smoothstep(t, CUT, CUT + 0.5) - 0.4 * smoothstep(t, 5, 7);
+    stage.eye = Math.max(stage.eye, G.glow);
     let z = 0;
     for (const [at, front] of FIRES) {
       if (t >= at && t - dt < at) app.sound()?.play('손뻗기', { gain: 0.35, rate: 1.3 });
@@ -260,9 +286,9 @@ export function setupShow(app) {
   }
   function introCamera() {
     const t = G.t;
-    if (t < CUT) {
+    if (t < CUT || G.hold) {
       app.bones.Head.getWorldPosition(now.at).y += 0.07;
-      camera.position.set(0.16, now.at.y - 0.16, now.at.z + 2.15 - 0.13 * t);
+      camera.position.set(0.16, now.at.y - 0.16, now.at.z + 2.15 - (G.hold ? 0 : 0.13 * t));
       now.fov = 21;
       now.box = 0.6;
       return;
@@ -403,6 +429,7 @@ export function setupShow(app) {
     { passive: true },
   );
   $('skip').addEventListener('click', skip);
+  $('enter').addEventListener('click', enter);
   $('next').addEventListener('click', () => step(1));
   $('replay').addEventListener('click', () => {
     app.dispel();
@@ -412,6 +439,9 @@ export function setupShow(app) {
 
   function close() {
     clearTimeout(later);
+    if (G.phase === 'intro') app.sound()?.music?.close();
+    body.removeAttribute('data-hold');
+    G.hold = false;
     Object.assign(view, { pre: null, aim: null });
   }
   return {
@@ -419,7 +449,7 @@ export function setupShow(app) {
     /** withIntro면 왕좌에서 시작한다. 움직임 줄이기를 켠 사람에게는 바로 첫 자리를 보인다 */
     open(withIntro) {
       Object.assign(view, { tick: null, key, pre, aim });
-      if (withIntro && !lessMotion.matches) intro();
+      if (withIntro && !lessMotion.matches) intro(true);
       else hall();
     },
     close,

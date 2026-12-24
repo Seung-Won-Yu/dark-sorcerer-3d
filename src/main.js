@@ -8,6 +8,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Sparks, Bolts, Breath, Dust, Mist } from './fx.js';
 import { dress, eyes, detailTexture, skinU, partU } from './skin.js';
 import { Sound } from './sound.js';
+import { TRACKS } from './music.js';
 import { setupViews } from './views.js';
 import { Circle, Shards, magicU, tint, WITCH } from './magic.js';
 import { Storm, skyGlass, stormU, STORM } from './storm.js';
@@ -422,13 +423,14 @@ const input = { keys: new Set(), joy: null, run: false, drag: 0 },
     KeyV: '망토젖히기',
     KeyG: '불끄기',
   };
-let sound = null;
-const wake = () => sound?.wake();
+const sound = new Sound(); // 자료를 받기 전에 눌러도 그때부터 소리를 낼 수 있게 먼저 만든다
+const wake = () => sound.wake();
 for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, wake);
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.target.matches?.('input')) return;
   if (e.target.matches?.('button') && (e.code === 'Space' || e.code === 'Enter')) return; // 고른 단추를 누르는 키
   if (e.code === 'KeyM' && !e.repeat) mute();
+  if (e.code === 'KeyN' && !e.repeat) quiet();
   if (view.key) return view.key(e);
   if (MAP[e.code]) {
     input.keys.add(MAP[e.code]);
@@ -448,11 +450,23 @@ addEventListener('blur', () => {
   mark();
 });
 const mute = () => {
-  const on = sound?.toggle();
-  $('snd').textContent = on ? '소리 켜짐' : '소리 꺼짐';
+  if (!sound.ctx) return;
+  const on = sound.toggle();
+  $('snd').textContent = on ? '소리 켬' : '소리 끔';
   $('snd').setAttribute('aria-pressed', on);
+  $('mus').disabled = !on;
+};
+/** 음악만 켜고 끈다. 데이터 절약을 켠 기기에서는 처음 켤 때 받는다 */
+const quiet = () => {
+  if (!sound.on || !sound.music) return;
+  const on = sound.music.toggle();
+  if (on) loadMusic();
+  $('mus').textContent = on ? '음악 켬' : '음악 끔';
+  $('mus').setAttribute('aria-pressed', on);
 };
 $('snd').addEventListener('click', mute);
+$('mus').addEventListener('click', quiet);
+document.addEventListener('visibilitychange', () => sound.sleep(document.hidden));
 const mark = () => document.querySelectorAll('[data-k]').forEach((b) => b.classList.toggle('on', input.keys.has(b.dataset.k)));
 document.querySelectorAll('[data-act]').forEach((b) => {
   b.addEventListener('pointerdown', (e) => {
@@ -721,7 +735,7 @@ function begin(n, t = RULE[n]?.from ?? clips[n].span?.[0] ?? 0, loud = true) {
     wait = (h) => (h - t) / R.rate,
     end = c.span?.[1] ?? dur(n),
     voice = [];
-  const say = (name, o) => loud && voice.push(sound?.play(name, o));
+  const say = (name, o) => loud && voice.push(sound.play(name, o));
   R.hit.forEach((h, i) =>
     say(n === '베기' ? '베기' + (i + 1) : HITS[n] ? '피격' : R.voice ? R.voice[i][0] : n, {
       delay: wait(h),
@@ -786,7 +800,7 @@ function lean(on) {
   if (S.att) S.att.out = true;
   S.chin = on;
   S.rest = 0;
-  sound?.play('천', { delay: 0.35, gain: 0.55, rate: 0.9 });
+  sound.play('천', { delay: 0.35, gain: 0.55, rate: 0.9 });
 }
 const seatClip = (m) => (m === 'down' ? '앉기' : m === 'up' ? '일어서기' : S.chin ? '턱괴기' : '앉아있기');
 function throne() {
@@ -956,7 +970,7 @@ function thunder(near = Math.random() < (hush.on ? 0.65 : 0.45)) {
       ],
       { fade: 2.4, wait },
     );
-  sound?.play(near ? '천둥' : '먼천둥', { delay: late, gain: near ? 1.05 - 0.3 * late : 0.8, rate: rnd(0.92, 1.06) });
+  sound.play(near ? '천둥' : '먼천둥', { delay: late, gain: near ? 1.05 - 0.3 * late : 0.8, rate: rnd(0.92, 1.06) });
   storm.after(0.25, () => statues.flare(near ? 1 : 0.3));
   if (!near) return;
   ravens.shock(hero.position, 9);
@@ -998,7 +1012,7 @@ function snuff(dt) {
         d = Math.abs(z - hush.z);
       if (d < a || d >= b || z < TZ) continue;
       sparks.burst(v3.set(x, 1.4, z), hush.on ? 14 : 26, 0.5, hush.on ? 1.6 : 3.2, { g: -0.6, life: 1.1 });
-      if (d < 26) sound?.play('천', { gain: 0.5 * (1 - d / 32), rate: hush.on ? 1.5 : 1.15 });
+      if (d < 26) sound.play('천', { gain: 0.5 * (1 - d / 32), rate: hush.on ? 1.5 : 1.15 });
     }
 }
 /** 떠오르는 순간 */
@@ -1008,8 +1022,8 @@ function lift() {
   flare(hero.position.clone().setY(hero.position.y + 0.4), WITCHFIRE, 8, 2);
   gust(hero.position, 0.5);
   ravens.shock(hero.position, 9);
-  sound?.play('천', { delay: 0.1, gain: 1, rate: 0.85 });
-  sound?.play('손뻗기', { delay: 0.7, gain: 0.55, rate: 1.25 });
+  sound.play('천', { delay: 0.1, gain: 1, rate: 0.85 });
+  sound.play('손뻗기', { delay: 0.7, gain: 0.55, rate: 1.25 });
 }
 /** 방에 깃든 마법: 불빛 색, 바닥 마법진, 떠오른 돌, 흩어지는 몸 */
 const ring = { k: '', at: V3(), y: 0, r: 1.2 };
@@ -1388,8 +1402,8 @@ function tick(dt) {
         cam.dp = -0.09;
         cam.dd = 4.5;
       }
-      sound?.play('앉음', { delay: 1.75 });
-      sound?.play('천', { delay: 0.5, gain: 0.8 });
+      sound.play('앉음', { delay: 1.75 });
+      sound.play('천', { delay: 0.5, gain: 0.8 });
     }
   }
   const still = Q && (Q.m === 'down' || Q.m === 'on' || Q.m === 'up');
@@ -1410,7 +1424,7 @@ function tick(dt) {
     const a = (S.head - aim + 4 * Math.PI) % (2 * Math.PI);
     if (a > 2.3 && a < 3.75) {
       S.tn = { t: 0.17, from: S.head, a, out: false, w: 0 };
-      sound?.play('천', { delay: 0.42, gain: 0.7 });
+      sound.play('천', { delay: 0.42, gain: 0.7 });
     }
   }
   const tn = S.tn,
@@ -1588,7 +1602,7 @@ function tick(dt) {
     [0.05, 0.55].forEach((c, i) => {
       if (over(c)) thud(i, 0.7);
       if (over(c))
-        sound?.play('발' + (1 + i + 2 * (Math.random() < 0.5)), { gain: 0.26 + 0.1 * Math.random(), rate: rnd(0.88, 0.98) });
+        sound.play('발' + (1 + i + 2 * (Math.random() < 0.5)), { gain: 0.26 + 0.1 * Math.random(), rate: rnd(0.88, 0.98) });
     });
   }
   if (tn && !tn.out)
@@ -1596,14 +1610,14 @@ function tick(dt) {
       [1.05, 1],
       [1.62, 2],
     ])
-      if (tn.t >= c && tn.t - dt * 1.6 < c) sound?.play('발' + i, { gain: 0.34 });
+      if (tn.t >= c && tn.t - dt * 1.6 < c) sound.play('발' + i, { gain: 0.34 });
   if (wm > 0.25 && bw < 0.3 && tw < 0.5 && g > 0.6 && sw_ < 0.3 && !air) {
     const C_ = contact[us > 0.5 ? '뛰기' : '걷기'],
       hit = (c) => (ph0 <= S.phase ? c > ph0 && c <= S.phase : c > ph0 || c <= S.phase);
     C_.forEach((c, i) => {
       if (hit(c)) thud(i, 1 + 1.2 * us);
       if (hit(c))
-        sound?.play('발' + (1 + i + 2 * (Math.random() < 0.5)), {
+        sound.play('발' + (1 + i + 2 * (Math.random() < 0.5)), {
           gain: (0.38 + 0.55 * us) * (0.85 + 0.3 * Math.random()) * clamp(wm, 0.4, 1),
           rate: rnd(0.94, 1.06),
         });
@@ -2427,12 +2441,23 @@ function quality(raw) {
     }
   }
 }
+/** 지금 장면을 음악에 알린다 */
+function score(dt) {
+  const G = view.name === 'show' && views?.show.G;
+  sound.music?.step(dt, {
+    at: G && G.phase === 'intro' && !G.hold ? G.t : null,
+    power: Math.max(S.mg, S.fl ? 0.75 : 0, 0.22 * S.sitW),
+    dark: hush.k,
+    soft: view.name === 'model',
+  });
+}
 function frame(now) {
   const dt = Math.min((now - last) / 1000 || 0.016, 0.05),
     raw = now - last;
   last = now;
   if (!ready || manual) return;
   tick(dt);
+  score(dt);
   draw(dt);
   quality(raw);
 }
@@ -2473,6 +2498,7 @@ window.demo = {
   storm,
   statues,
   seams: () => seams,
+  score,
   thunder,
   hush,
   stage,
@@ -2486,8 +2512,22 @@ window.demo = {
 /** 소리는 화면이 뜬 뒤에 받는다 */
 async function loadSound() {
   const list = JSON.parse(new TextDecoder().decode(await bytes('sound/index.json', true)));
-  sound = new Sound(Object.fromEntries(Object.entries(list).map(([n, [, pre]]) => [n, pre])));
-  await Promise.all(Object.entries(list).map(([n, [f]]) => bytes(`sound/${f}.m4a`, true).then((b) => sound.add(n, b))));
+  for (const n in list) sound.pre[n] = list[n][1];
+  const first = navigator.connection?.saveData ? quiet() : loadMusic();
+  await Promise.all([
+    first,
+    ...Object.entries(list).map(([n, [f]]) => bytes(`sound/${f}.m4a`, true).then((b) => sound.add(n, b))),
+  ]);
+}
+/** 등장 곡부터 차례로 받는다 */
+async function loadMusic() {
+  const { music } = sound;
+  if (!music || music.asked) return;
+  music.asked = true;
+  for (const n of TRACKS)
+    await bytes(`sound/music/${n}.m4a`, true)
+      .then((b) => sound.add(n, b, music.buf))
+      .catch(() => {}); // 한 곡을 못 받아도 나머지는 받는다
 }
 const calm = () => !document.hidden && S.v < 0.05 && !S.att && !ptr.size;
 load()

@@ -1,0 +1,395 @@
+"""등장 곡과 배경 음악 세 겹을 합성한다. 녹음한 소리나 남의 곡은 쓰지 않는다.
+
+uvx --with numpy python tools/web/step5_music.py 출력폴더   → entrance.wav base.wav power.wav dark.wav
+이어서 afconvert -f m4af -d aac -b 64000 base.wav assets/sound/music/base.m4a (entrance는 -b 96000, dark는 -b 48000)
+
+레단조(D minor), 여덟 화음, 화음마다 6초. 세 겹은 길이가 같거나 절반이라 언제 섞어도 박자와 화음이 맞는다.
+모든 소리를 고리 모양 버퍼에 적고 울림도 고리로 계산해, 끝과 처음이 저절로 이어진다.
+파일에는 앞뒤로 PAD초를 더 붙인다. 압축하면서 생기는 앞뒤의 빈틈을 피해 가운데만 되풀이해 튼다.
+"""
+import sys
+import wave
+
+import numpy as np
+
+SR, CHORD, PAD = 44100, 6.0, 0.25
+BEAT = CHORD / 4
+L = int(CHORD * 8 * SR)
+NOTE = dict(C=0, Db=1, D=2, Eb=3, E=4, F=5, Gb=6, G=7, Ab=8, A=9, Bb=10, B=11)
+rng = np.random.default_rng(1224)
+
+# 화음: 낮은 음부터. 레 음이 바닥에 버티다가 마지막 두 화음에서만 내려간다
+CHORDS = [
+    ["D1", "D2", "A2", "D3", "F3"],
+    ["D1", "D2", "A2", "E3", "F3"],
+    ["D1", "D2", "Bb2", "D3", "F3"],
+    ["D1", "D2", "Bb2", "D3", "G3"],
+    ["D1", "D2", "Bb2", "Eb3", "G3"],
+    ["D1", "D2", "A2", "D3", "F3"],
+    ["G1", "G2", "Bb2", "D3", "E3"],
+    ["A1", "A2", "Db3", "E3", "G3"],
+]
+# 가락: (박, 음, 길이). 다섯 음을 뛰어올랐다가 반음씩 내려앉는다
+TUNE = [
+    (0, "D3", 1.5), (1.5, "A3", 2.5), (4, "Bb3", 1), (5, "A3", 1), (6, "F3", 4),
+    (16, "G3", 2), (18, "Eb3", 2), (20, "F3", 1), (21, "E3", 1), (22, "D3", 2.5),
+    (25, "Bb3", 1.5), (26.5, "G3", 1.5), (28, "A3", 2), (30, "E3", 2.2),
+]
+
+
+def hz(n):
+    return 440 * 2 ** ((NOTE[n[:-1]] - 9) / 12 + int(n[-1]) - 4)
+
+
+def drift(n, rate):
+    """-1~1을 느리게 떠도는 값"""
+    m = int(n / SR * rate) + 4
+    p = rng.uniform(-1, 1, m)
+    x = np.arange(n) / SR * rate
+    i = x.astype(int)
+    f = x - i
+    f = f * f * (3 - 2 * f)
+    return p[i] * (1 - f) + p[i + 1] * f
+
+
+def saw(freq):
+    """각진 모서리를 둥글린 톱니파. freq는 순간 주파수"""
+    d = freq / SR
+    p = (rng.random() + np.cumsum(d)) % 1.0
+    y = 2 * p - 1
+    a, b = p < d, p > 1 - d
+    t = p[a] / d[a]
+    y[a] -= t + t - t * t - 1
+    t = (p[b] - 1) / d[b]
+    y[b] -= t * t + t + t + 1
+    return y
+
+
+def shape(n, up, down):
+    """부드럽게 커졌다가 사라지는 곡선. n은 전체 길이"""
+    t = np.arange(n) / SR
+    e = n / SR
+    s = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
+    return s(t / up) * s((e - t) / down)
+
+
+def put(bus, y, at, pan=0.0, gain=1.0):
+    """고리 버퍼에 더한다. pan -1 왼쪽, 1 오른쪽"""
+    n = bus.shape[0]
+    i = (int(at * SR) + np.arange(len(y))) % n
+    a = (pan + 1) * np.pi / 4
+    np.add.at(bus[:, 0], i, y * gain * np.cos(a))
+    np.add.at(bus[:, 1], i, y * gain * np.sin(a))
+
+
+def eq(x, curve):
+    """고리 버퍼 전체에 주파수 곡선을 건다. curve(f)는 크기"""
+    n = x.shape[0]
+    f = np.maximum(np.fft.rfftfreq(n, 1 / SR), 1e-3)
+    return np.fft.irfft(np.fft.rfft(x, axis=0) * curve(f).reshape(-1, *[1] * (x.ndim - 1)), n, axis=0)
+
+
+def low(f, c, k=2):
+    return 1 / np.sqrt(1 + (f / c) ** (2 * k))
+
+
+def high(f, c, k=2):
+    return 1 / np.sqrt(1 + (c / f) ** (2 * k))
+
+
+def peak(f, c, q, g):
+    return g / np.sqrt(1 + (q * (f / c - c / f)) ** 2)
+
+
+def hall(x, sec=5.5, dry=1.0, wet=0.8, seed=3):
+    """돌로 된 큰 홀. 높은 소리일수록 빨리 사라진다"""
+    r = np.random.default_rng(seed)
+    n, m = x.shape[0], int(sec * 1.25 * SR)
+    t = np.arange(m) / SR
+    ir = np.zeros((n, 2))
+    f = np.maximum(np.fft.rfftfreq(m, 1 / SR), 1e-3)
+    for lo, hi, k in [(60, 250, 1.0), (250, 900, 0.9), (900, 2600, 0.62), (2600, 7000, 0.3)]:
+        for c in range(2):
+            z = np.fft.irfft(np.fft.rfft(r.standard_normal(m)) * low(f, hi, 3) * high(f, lo, 3), m)
+            ir[:m, c] += z * np.exp(-6.9 * t / (sec * k))
+    ir[:m] *= (1 - np.exp(-t / 0.045))[:, None]  # 벽이 멀어 울림이 한 박자 늦게 찬다
+    ir = np.roll(ir, int(0.03 * SR), 0)
+    ir /= np.sqrt((ir**2).sum() / 2)
+    mid = np.stack([0.75 * x[:, 0] + 0.25 * x[:, 1], 0.25 * x[:, 0] + 0.75 * x[:, 1]], 1)
+    return dry * x + wet * np.fft.irfft(np.fft.rfft(mid, axis=0) * np.fft.rfft(ir, axis=0), n, axis=0)
+
+
+def strings(bus, note, at, dur, gain, pan=0.0, voices=6, up=1.4, down=1.8, vib=0.004, spread=0.35):
+    """여럿이 함께 긋는 현. 사람마다 음과 세기가 조금씩 흔들린다"""
+    n = int((dur + down) * SR)
+    for v in range(voices):
+        t = np.arange(n) / SR
+        f = hz(note) * 2 ** (rng.normal(0, 4.5) / 1200 + 3.0 * drift(n, 0.7) / 1200)
+        f = f * (1 + vib * np.clip(t / 1.5, 0, 1) * np.sin(2 * np.pi * (rng.uniform(4.6, 5.6) * t + rng.random())))
+        y = saw(f) * (1 + 0.22 * drift(n, 2.3)) * shape(n, up * rng.uniform(0.8, 1.25), down)
+        put(bus, y, at + rng.uniform(-0.05, 0.05), pan + spread * (2 * (v + 0.5) / voices - 1), gain / np.sqrt(voices))
+
+
+def choir(bus, note, at, dur, gain, voices=8, up=1.1, down=1.6, pan=0.0):
+    """저음 합창의 목청 소리. 입 모양은 나중에 버스 전체에 건다"""
+    n = int((dur + down) * SR)
+    t = np.arange(n) / SR
+    for v in range(voices):
+        cents = rng.normal(0, 9) + 7 * drift(n, 1.1) - 45 * np.exp(-t * rng.uniform(5, 9))  # 살짝 아래에서 음을 잡는다
+        f = hz(note) * 2 ** (cents / 1200)
+        f = f * (1 + 0.0095 * np.clip((t - 0.5) / 1.4, 0, 1) * np.sin(2 * np.pi * (rng.uniform(4.7, 5.9) * t + rng.random())))
+        y = saw(f) + 0.05 * rng.standard_normal(n)
+        y *= (1 + 0.18 * drift(n, 3.1)) * shape(n, up * rng.uniform(0.75, 1.3), down)
+        put(bus, y, at + rng.uniform(-0.09, 0.09), pan + 0.8 * (2 * (v + 0.5) / voices - 1), gain / np.sqrt(voices))
+
+
+def mouth(f, kind):
+    """모음: 우/오/아. 목청 소리에 거는 울림통"""
+    src = low(f, 210, 1) * low(f, 5200, 2)
+    form = {
+        "우": [(330, 5, 1.0), (720, 7, 0.32), (2350, 9, 0.05), (2900, 9, 0.04)],
+        "오": [(430, 5, 1.0), (790, 7, 0.55), (2450, 9, 0.09), (2950, 10, 0.07)],
+        "아": [(640, 5, 1.0), (1060, 7, 0.72), (2550, 9, 0.2), (3050, 10, 0.15)],
+    }[kind]
+    return src * (sum(peak(f, c, q, g) for c, q, g in form) + 0.05) * high(f, 70, 2)
+
+
+def brass(bus, note, at, dur, gain, pan=0.0, voices=3, hit=0):
+    """낮은 금관. 세게 불수록 밝아진다. hit는 부풀리지 않고 바로 터뜨릴 때 차오르는 시간(초)"""
+    n = int((dur + 1.2) * SR)
+    t = np.arange(n) / SR
+    if hit:
+        e = np.clip(t / hit, 0, 1) * (0.72 + 0.28 * np.exp(-t * 2.4)) * np.clip((dur + 0.5 - t) / 0.5, 0, 1) ** 1.5
+    else:
+        e = np.clip(t / (dur * 0.55), 0, 1) ** 1.6 * shape(n, 0.25, 1.6)
+    f0 = np.maximum(np.fft.rfftfreq(n, 1 / SR), 1e-3)
+    for v in range(voices):
+        y = saw(hz(note) * 2 ** ((rng.normal(0, 4) + 3 * drift(n, 0.9)) / 1200))
+        s = np.fft.rfft(y)
+        dark, mid, bright = (np.fft.irfft(s * low(f0, c, 2), n) for c in (260, 700, 1900))
+        y = dark * e + (mid - dark) * e**1.8 + (bright - mid) * e**3.2 * 0.8
+        put(bus, y, at + rng.uniform(-0.03, 0.03), pan + 0.25 * (v - 1), gain / np.sqrt(voices))
+
+
+def drum(bus, at, gain, pitch=52.0, pan=0.0, body=1.5):
+    """큰북: 가죽이 울리는 낮은 음과 채가 닿는 둔한 소리"""
+    n = int(3.2 * SR)
+    t = np.arange(n) / SR
+    f = np.maximum(np.fft.rfftfreq(n, 1 / SR), 1e-3)
+    skin = np.sin(2 * np.pi * (pitch * t + pitch * 0.55 * (1 - np.exp(-t * 22)) / 22)) * np.exp(-t * 3.2 / body)
+    skin += 0.42 * np.sin(2 * np.pi * pitch * 1.59 * t + 1) * np.exp(-t * 5.4) + 0.2 * np.sin(2 * np.pi * pitch * 2.14 * t) * np.exp(-t * 8)
+    hit = np.fft.irfft(np.fft.rfft(rng.standard_normal(n) * np.exp(-t * 42)) * low(f, 900, 2) * high(f, 90, 1), n)
+    put(bus, (skin * (1 - np.exp(-t * 700)) + 1.5 * hit) * shape(n, 0.0005, 1.0), at, pan, gain)
+
+
+def bell(bus, note, at, gain, pan=0.0):
+    """멀리서 한 번 치는 종. 종의 배음은 정수배가 아니다"""
+    n = int(14 * SR)
+    t = np.arange(n) / SR
+    y = np.zeros(n)
+    for r, a, d in [(0.5, 0.8, 0.22), (1, 1, 0.34), (1.19, 0.7, 0.5), (1.5, 0.35, 0.7), (2, 0.75, 0.62), (2.52, 0.3, 1.1), (2.67, 0.24, 1.3), (3.01, 0.3, 1.5), (4.1, 0.16, 2.3), (5.4, 0.08, 3.4)]:
+        for s in (-0.0009, 0.0011):
+            y += a * 0.5 * np.sin(2 * np.pi * (hz(note) * r * (1 + s) * t + rng.random())) * np.exp(-t * d)
+    put(bus, y * (1 - np.exp(-t * 260)) * shape(n, 0.001, 4.0), at, pan, gain)
+
+
+def new(n=L):
+    return np.zeros((n, 2))
+
+
+def rms(x):
+    return np.sqrt((x**2).mean())
+
+
+def level(x, db):
+    return x * 10 ** (db / 20) / rms(x)
+
+
+def save(name, x, db, loop=True):
+    """크기를 맞춰 적는다. 되풀이할 것은 앞뒤로 PAD초씩 이어 붙인다"""
+    x = eq(x, lambda f: high(f, 34, 3) * low(f, 9000, 2))
+    x = level(x, db)
+    x = np.tanh(x * 1.2) / 1.2
+    p = int(PAD * SR)
+    y = np.concatenate([x[-p:], x, x[:p]]) if loop else x
+    with wave.open(f"{sys.argv[1]}/{name}.wav", "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(SR)
+        w.writeframes((np.clip(y, -1, 1) * 32767).astype("<i2").tobytes())
+    print(name, len(y) / SR, "초, 최대", round(float(np.abs(y).max()), 2), flush=True)
+
+
+def bow(f):
+    """현악기 몸통의 울림"""
+    return low(f, 950, 1) * low(f, 3400, 2) * (0.7 + peak(f, 270, 2.2, 0.7) + peak(f, 480, 3, 0.5) + peak(f, 1150, 3, 0.35))
+
+
+def base():
+    """늘 깔리는 겹: 콘트라베이스와 첼로의 긴 화음, 먼 저음 합창, 낮은 첼로 가락, 드물게 치는 종"""
+    st, ch, solo, bl = new(), new(), new(), new()
+    for i, c in enumerate(CHORDS):
+        at = i * CHORD - 0.7
+        w = [0.55, 0.7, 1.05, 0.85, 1.25, 0.8, 0.7, 1.0][i]  # 두 번 부풀었다 가라앉는다
+        strings(st, c[0], at, CHORD + 0.6, 0.8 * w, voices=3, spread=0.12, vib=0.001)
+        strings(st, c[1], at, CHORD + 0.6, 0.9 * w, pan=0.1, voices=4, spread=0.25, vib=0.002)
+        strings(st, c[2], at + 0.1, CHORD + 0.4, 0.5 * w, pan=-0.25)
+        strings(st, c[3], at + 0.2, CHORD + 0.3, 0.3 * w * w, pan=0.3)
+        strings(st, c[4], at + 0.35, CHORD + 0.1, 0.26 * w * w, pan=-0.1)
+        k = [0.12, 0.45, 1, 0.8, 1.3, 0.5, 0.75, 1.05][i]
+        for j, g in [(1, 0.9), (2, 1.0), (3, 0.75)]:
+            choir(ch, c[j], at + 0.4, CHORD - 0.3, g * k, voices=6)
+    for b, n, d in TUNE:
+        strings(solo, n, b * BEAT, d * BEAT * 0.92, 1.0, pan=-0.18, voices=2, up=0.38, down=0.7, vib=0.007, spread=0.05)
+    bell(bl, "D3", 0.0, 1.0, 0.45)
+    bell(bl, "D3", 24.0, 0.55, 0.5)
+    st, solo = eq(st, bow), eq(solo, lambda f: (bow(f) + peak(f, 1700, 2, 0.12)) * high(f, 120, 1))
+    ch = eq(ch, lambda f: mouth(f, "우") + 0.4 * mouth(f, "오"))
+    return (
+        hall(level(st, -20), 5.0, 0.8, 0.55)
+        + hall(level(ch, -24.5), 6.5, 0.3, 1.0, 5)
+        + hall(level(solo, -22), 5.5, 0.55, 0.8, 7)
+        + hall(level(bl, -33), 7.0, 0.3, 1.0, 9)
+    )
+
+
+def power():
+    """마법을 쓸 때 올라오는 겹: 크게 벌린 합창, 부풀어 오르는 금관, 큰북, 쉬지 않고 긋는 낮은 현"""
+    ch, br, dr, os = new(), new(), new(), new()
+    up = {"D1": "D2", "G1": "G2", "A1": "A2"}
+    for i, c in enumerate(CHORDS):
+        at = i * CHORD
+        for j, g, o in [(1, 0.8, 0), (2, 0.9, 0), (3, 1.0, 0), (4, 0.95, 0), (3, 0.5, 1), (4, 0.42, 1)]:
+            n = c[j][:-1] + str(int(c[j][-1]) + o)
+            choir(ch, n, at - 0.35, CHORD - 0.35, g, voices=7, up=0.7)
+        root = up[c[0]]
+        brass(br, root, at + (BEAT if i % 2 else 0), CHORD * (0.62 if i % 2 else 0.85), 1.0, 0.25)
+        brass(br, c[2], at + (BEAT if i % 2 else 0), CHORD * (0.62 if i % 2 else 0.85), 0.75, -0.3)
+        if i in (3, 4, 7):
+            brass(br, c[4], at + 2 * BEAT, CHORD * 0.45, 0.6, 0.05)
+        drum(dr, at, 1.0, 50, -0.1)
+        drum(dr, at + 2.5 * BEAT, 0.42, 58, 0.25, 1.1)
+        drum(dr, at + 3 * BEAT, 0.62, 50, -0.2)
+        if i % 4 == 3:
+            for q, g in [(3.25, 0.3), (3.5, 0.42), (3.75, 0.58)]:
+                drum(dr, at + q * BEAT, g, 60, 0.15 * (-1) ** int(q * 4), 0.8)
+        # 여덟으로 쪼갠 낮은 현: 한 박에 두 번, 셋째 박 뒤에서 반음 위를 스친다
+        step = {"D": "Eb", "G": "Ab", "A": "Bb"}[root[:-1]]
+        for q in range(8):
+            n = step + root[-1] if q == 5 else root
+            strings(os, n, at + q * BEAT / 2, 0.2, 1.0 if q % 2 == 0 else 0.62, voices=3, up=0.045, down=0.3, vib=0, spread=0.3, pan=-0.1)
+    ch = eq(ch, lambda f: mouth(f, "아") + 0.5 * mouth(f, "오"))
+    br = eq(br, lambda f: high(f, 60, 1) * (0.6 + peak(f, 420, 1.6, 0.8)))
+    os = eq(os, lambda f: bow(f) * low(f, 1500, 2))
+    return (
+        hall(level(ch, -20), 5.5, 0.45, 0.9, 5)
+        + hall(level(br, -22), 5.0, 0.6, 0.65, 11)
+        + hall(level(dr, -22.5), 4.5, 0.9, 0.55, 13)
+        + hall(level(os, -26), 3.6, 0.8, 0.45, 7)
+    )
+
+
+def dark():
+    """불이 꺼졌을 때의 겹(절반 길이): 유리 긋는 듯한 높은 현, 숨소리, 느린 심장 박동. 바탕에 버티는 레 음과 그 반음 위, 라 음만 쓴다"""
+    n = L // 2
+    hi, br, ht = new(n), new(n), new(n)
+    for at, note, d, g, p in [(0, "D5", 9, 1, -0.5), (5, "Eb5", 7, 0.5, 0.5), (11, "D5", 10, 0.9, 0.35), (14, "A5", 6, 0.35, -0.55), (18, "Eb5", 5, 0.45, -0.3), (2, "D4", 20, 0.8, 0)]:
+        strings(hi, note, at, d, g, pan=p, voices=5, up=3.0, down=3.0, vib=0.001, spread=0.3)
+    t = np.arange(int(5 * SR)) / SR
+    for at, g, p in [(1.5, 1, -0.4), (9.2, 0.7, 0.5), (16.4, 0.9, 0.1)]:
+        put(br, rng.standard_normal(len(t)) * np.sin(np.pi * t / 5) ** 2, at, p, g)
+    for k in range(8):
+        drum(ht, k * 3.0, 1.0, 56, 0, 0.8)
+        drum(ht, k * 3.0 + 0.42, 0.6, 52, 0, 0.7)
+    hi = eq(hi, lambda f: high(f, 260, 1) * low(f, 1100, 1) * low(f, 2600, 2) * (0.5 + peak(f, 1250, 4, 0.4)))
+    br = eq(br, lambda f: mouth(f, "오") / low(f, 210, 1) * high(f, 250, 1))
+    ht = eq(ht, lambda f: low(f, 190, 2))
+    return hall(level(hi, -24), 7.0, 0.25, 1.0, 5) + hall(level(br, -31), 6.0, 0.4, 0.9, 7) + hall(level(ht, -24), 4.0, 0.9, 0.4, 9)
+
+
+# 등장 장면의 때(초). src/show.js의 EYES·CUT·FIRES·RISE와 맞춘다. HOME에서 배경 음악의 첫 박이 시작된다
+EYES, CUT, FIRES, RISE, HOME = 0.5, 2.3, [2.6, 3.1, 3.8, 4.5], 6.9, 11.2
+
+
+def entrance():
+    """등장 곡: 어둠 속 눈빛 → 홀이 드러나는 큰 타격 → 화로마다 북 → 차오르는 떨림 → 일어설 때 배경 음악의 가락을 온 악기로"""
+    n = int(24 * SR)
+    t = np.arange(n) / SR
+    lowst, trem, ch, oh, br, dr, bl, air = (new(n) for _ in range(8))
+    ramp = lambda a, b, k=2.0: np.where((t >= a) & (t < b), np.clip((t - a) / (b - a), 0, 1) ** k, 0) * np.clip((b + 0.03 - t) / 0.03, 0, 1)
+
+    # 어둠: 바닥을 긁는 낮은 현과 입을 다문 합창, 숨을 들이마시듯 커지는 바람
+    strings(lowst, "D1", 0, CUT + 0.4, 0.8, voices=4, up=1.6, down=0.9, spread=0.2, vib=0)
+    choir(oh, "D2", EYES, 1.9, 0.8, up=0.6, down=0.8)
+    choir(oh, "Eb3", EYES + 0.8, 1.1, 0.35, up=0.7, down=0.5)
+    bell(bl, "D3", EYES, 0.5, -0.2)
+    for c in range(2):
+        z = rng.standard_normal(n)
+        for a, b, g in [(0.7, CUT, 1.0), (5.4, RISE, 0.9)]:
+            air[:, c] += np.fft.irfft(np.fft.rfft(z * ramp(a, b, 3.2)) * (lambda f: high(f, 500, 1) * low(f, 3200, 1))(np.maximum(np.fft.rfftfreq(n, 1 / SR), 1e-3)), n) * g
+
+    # 홀이 드러난다
+    for p, g in [(44, 1.5), (56, 0.9)]:
+        drum(dr, CUT, g, p, 0, 1.9)
+    for m, g, p in [("D1", 0.8, 0), ("D2", 1, 0.2), ("A2", 0.7, -0.3)]:
+        brass(br, m, CUT - 0.02, 1.5, g, p, voices=4, hit=0.05)
+    strings(lowst, "D1", CUT, 2.4, 1.0, voices=4, up=0.08, down=0.8, vib=0)
+    strings(lowst, "D2", CUT, 2.4, 0.8, voices=4, up=0.08, down=0.8, vib=0.002)
+    # 화로가 하나씩 타오를 때마다 북과 짧은 저음 금관
+    for i, (at, m) in enumerate(zip(FIRES, ["D2", "D2", "Eb2", "D2"])):
+        drum(dr, at, 0.62 + 0.14 * i, 50 + 2 * i, 0.25 * (-1) ** i, 1.2)
+        brass(br, m, at - 0.02, 0.32, 0.5 + 0.1 * i, 0.2 * (-1) ** i, hit=0.04)
+
+    # 일어서기 전: 시 플랫 화음에서 라 화음으로 차오르는 떨림
+    for a, b, notes in [(3.6, 5.7, ["Bb1", "Bb2", "D3", "F3"]), (5.6, RISE, ["A1", "A2", "Db3", "E3", "A3"])]:
+        for j, m in enumerate(notes):
+            strings(trem, m, a, b - a, 0.8 if j else 1.0, pan=0.5 * (j / 2 - 1), voices=5, up=0.7, down=0.25, vib=0.002)
+            if j:
+                choir(ch, m, a + 0.1, b - a - 0.15, 0.55, voices=6, up=0.9, down=0.2)
+    trem *= (0.62 + 0.38 * np.sin(2 * np.pi * 10.5 * t + 1.5 * drift(n, 2)))[:, None] * np.interp(t, [3.6, 5.6, RISE, RISE + 0.1], [0.25, 0.6, 1.4, 0])[:, None]
+    ch *= np.interp(t, [3.6, 5.6, RISE], [0.25, 0.55, 1.25])[:, None]
+    for k in range(13):  # 북이 굴러 들어온다
+        drum(dr, RISE - 1.15 + 1.15 * (k / 13) ** 0.86, 0.06 + 0.3 * (k / 13) ** 1.6, 57, 0.2 * (-1) ** k, 0.6)
+
+    # 일어선다: 가락을 합창과 금관이 함께
+    step = 0.5
+    tune = [(0, "D", 1.5), (1.5, "A", 2.5), (4, "Bb", 1), (5, "A", 1), (6, "F", 2.5)]
+    for b, m, d in tune:
+        at, dur = RISE + b * step, d * step
+        for o, g in [(2, 0.8), (3, 1.0)]:
+            brass(br, m + str(o), at - 0.02, dur, g, 0.2 - 0.3 * (o - 2), voices=4, hit=0.07)
+        for o, g in [(2, 0.7), (3, 1.0), (4, 0.55)]:
+            choir(ch, m + str(o), at - 0.12, dur + 0.1, g, voices=8, up=0.22, down=0.45)
+    for at, d, notes in [(RISE, 2.0, ["D1", "D2", "A2", "D3", "F3"]), (RISE + 2.0, 1.0, ["G1", "G2", "Bb2", "D3", "G3"]), (RISE + 3.0, 1.3, ["Bb1", "Bb2", "D3", "F3"]), (HOME, 1.6, ["D1", "D2", "A2"])]:
+        for j, m in enumerate(notes):
+            strings(lowst, m, at, d + 0.15, [1, 1, 0.8, 0.6, 0.55][j] * (0.55 if at == HOME else 1), pan=0.35 * (j / 2 - 1), voices=5, up=0.12, down=0.8, vib=0.004)
+    for at, g in [(RISE, 1.5), (RISE + 0.75, 0.55), (RISE + 1.5, 0.75), (RISE + 2, 1.0), (RISE + 2.5, 0.6), (RISE + 3, 1.35), (RISE + 3.75, 0.5), (HOME, 0.8)]:
+        drum(dr, at, g, 48 if g > 1 else 53, 0, 1.6 if g > 1 else 1.1)
+
+    # 큰 타격 직전에 숨을 멈춘다. 울림은 남는다
+    hush = np.interp(t, [CUT - 0.3, CUT - 0.1, CUT - 0.03, RISE - 0.34, RISE - 0.14, RISE - 0.04], [1, 0.15, 1, 1, 0.08, 1])[:, None]
+    for b in (lowst, trem, ch, oh, air):
+        b *= hush
+    ch = eq(ch, lambda f: mouth(f, "아") + 0.5 * mouth(f, "오"))
+    oh = eq(oh, lambda f: mouth(f, "우"))
+    lowst, trem = eq(lowst, bow), eq(trem, bow)
+    br = eq(br, lambda f: high(f, 55, 1) * (0.6 + peak(f, 420, 1.6, 0.8)))
+    y = (
+        hall(level(lowst, -23), 4.5, 0.8, 0.5)
+        + hall(level(trem, -31), 4.0, 0.7, 0.6, 7)
+        + hall(level(ch, -22), 5.5, 0.5, 0.85, 5)
+        + hall(level(oh, -33), 6.0, 0.4, 1.0, 5)
+        + hall(level(br, -21), 5.0, 0.75, 0.5, 11)
+        + hall(level(dr, -19.5), 4.0, 1.0, 0.45, 13)
+        + hall(level(bl, -38), 7.0, 0.3, 1.0, 9)
+        + hall(level(air, -36), 3.0, 0.6, 0.6, 15)
+    )
+    m = int(17.5 * SR)  # 배경 음악이 이어받은 뒤 울림만 남기고 사라진다
+    return y[:m] * np.interp(t[:m], [0, 0.02, HOME + 1, 17.4], [0, 1, 1, 0])[:, None]
+
+
+if __name__ == "__main__":
+    todo = {"entrance": (entrance, -18.5), "base": (base, -19.0), "power": (power, -18.0), "dark": (dark, -21.0)}
+    for name in sys.argv[2:] or todo:
+        f, db = todo[name]
+        save(name, f(), db, name != "entrance")

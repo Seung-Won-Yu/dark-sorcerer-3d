@@ -390,7 +390,7 @@ const wake = () => sound?.wake();
 for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, wake);
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.target.matches?.('input')) return;
-  if (e.target.matches?.('button, a') && (e.code === 'Space' || e.code === 'Enter')) return; // 고른 단추를 누르는 키
+  if (e.target.matches?.('button') && (e.code === 'Space' || e.code === 'Enter')) return; // 고른 단추를 누르는 키
   if (e.code === 'KeyM' && !e.repeat) mute();
   if (view.key) return view.key(e);
   if (MAP[e.code]) {
@@ -431,11 +431,23 @@ document.querySelectorAll('[data-k]').forEach((b) => {
     input.keys.add(b.dataset.k);
     mark();
   });
-  for (const n of ['pointerup', 'pointercancel'])
-    b.addEventListener(n, () => {
-      input.keys.delete(b.dataset.k);
-      mark();
-    });
+  // 키보드로 고른 단추도 누르고 있는 동안 움직인다
+  b.addEventListener('keydown', (e) => {
+    if (e.code !== 'Space' && e.code !== 'Enter') return;
+    e.preventDefault();
+    byKey = true;
+    input.keys.add(b.dataset.k);
+    mark();
+  });
+  let byKey = false;
+  const off = () => {
+    byKey = false;
+    input.keys.delete(b.dataset.k);
+    mark();
+  };
+  for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, off);
+  b.addEventListener('keyup', (e) => (e.code === 'Space' || e.code === 'Enter') && off());
+  b.addEventListener('blur', () => byKey && off());
 });
 {
   const s = $('stick'),
@@ -471,6 +483,7 @@ document.querySelectorAll('[data-k]').forEach((b) => {
   s.addEventListener('pointerup', up);
   s.addEventListener('pointercancel', up);
 }
+const lessMotion = matchMedia('(prefers-reduced-motion: reduce)'); // 움직임 줄이기를 켠 사람에게는 화면을 흔들지 않는다
 const cam = {
     occ: 1,
     yaw: 0.42,
@@ -554,7 +567,6 @@ const S = {
   yv: [0, 0],
   sway: { a: 0, av: 0, b: 0, bv: 0, c: 0, cv: 0 },
   t: 0,
-  move: 0,
 };
 let grip = null,
   mist,
@@ -691,7 +703,7 @@ function begin(n, t = RULE[n]?.from ?? clips[n].span?.[0] ?? 0, loud = true) {
     free: Math.min(last + R.free - (n === '베기' ? 0.25 : 0), end - 0.35),
     rate: R.rate,
     ease: n === '베기' || n === '내려찍기' || HITS[n] ? 0.17 : 0.28,
-    blend: HITS[n] ? 0.28 : n === '베기' || n === '내려찍기' || n === '순간이동' ? 0.32 : 0.45,
+    blend: HITS[n] ? 0.36 : n === '베기' || n === '내려찍기' || n === '순간이동' ? 0.32 : 0.45,
     voice,
   };
 }
@@ -1557,7 +1569,7 @@ function aimCamera(dt, { want, busy, bk, Q, us, sw_, ix, iy }) {
   v1.z -= 0.3 * sw_;
   cam.at.lerp(v1, 1 - Math.exp(-9 * dt));
   const cp = Math.cos(cam.pitch),
-    sh = cam.shake * cam.shake * 0.05;
+    sh = lessMotion.matches ? 0 : cam.shake * cam.shake * 0.05;
   let far = 1;
   {
     const ex = Math.sin(cam.yaw) * cp * cam.dist,
@@ -2054,52 +2066,13 @@ async function load() {
   await compiled;
   draw();
   setupViews({
-    ...{
-      S,
-      cam,
-      view,
-      ptr,
-      hero,
-      bones,
-      motion,
-      clips,
-      scene,
-      camera,
-      renderer,
-      rig,
-      sk,
-      blends,
-      capeU,
-      floorU,
-      input,
-      ravens,
-      contact,
-      sound: () => sound,
-    },
-    ...{
-      parts: H.parts,
-      begin,
-      dur,
-      finish,
-      aimCamera,
-      lights,
-      put,
-      draw,
-      thud,
-      slope,
-      resize,
-      wake,
-      keep: [hero, rig, blast, ember, torch, torch.target, throneLight, ...braziers],
-    },
-    ...{
-      tipAt: () => tip.copy(tipL).applyMatrix4(bones['HandR'].matrixWorld),
-      SPEED: { 걷기: WALK.v, 뛰기: RUN.v, 뒷걸음: -BACK.v, 활공: FLY.v },
-      SEAT,
-      HITS,
-    },
+    ...{ S, cam, view, ptr, input, hero, bones, motion, clips, scene, camera, renderer, rig, sk, capeU, lessMotion },
+    ...{ begin, dur, finish, put, thud, slope, resize, dispel },
+    ...{ contact, parts: H.parts, rule: RULE, SEAT, SPEED: { 걷기: WALK.v, 뛰기: RUN.v, 뒷걸음: -BACK.v, 활공: FLY.v } },
+    sound: () => sound,
+    tipAt: () => tip.copy(tipL).applyMatrix4(bones['HandR'].matrixWorld),
+    keep: [hero, rig, blast, ember, torch, torch.target, throneLight, ...braziers],
     lamps: { key, moon, fireRim, low, dim: [blast, ember, torch, throneLight, ...braziers] },
-    dispel,
-    rule: RULE,
   });
   ready = true;
   document.body.classList.add('ready');

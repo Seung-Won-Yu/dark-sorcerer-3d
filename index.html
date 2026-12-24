@@ -26,27 +26,31 @@
     </script>
   </head>
   <body data-view="play">
-    <canvas id="c" tabindex="-1" aria-label="암흑의 마법사 3D 화면"></canvas>
+    <canvas
+      id="c"
+      role="img"
+      aria-label="성 안에 선 암흑의 마법사 3D 화면. 끌면 둘러보고, 두 손가락이나 휠로 거리를 바꾼다"
+    ></canvas>
     <header class="bar">
-      <h1>암흑의 마법사 <span lang="en">Dark Sorcerer</span></h1>
+      <h1>암흑의 마법사 <span lang="en" translate="no">Dark Sorcerer</span></h1>
       <nav aria-label="화면 고르기">
-        <button data-view-to="play" aria-current="page">조작하기</button>
-        <button data-view-to="motion">동작 보기</button>
-        <button data-view-to="model">모델링 보기</button>
+        <a href="#play" data-view-to="play" aria-current="page">조작하기</a>
+        <a href="#motion" data-view-to="motion">동작 보기</a>
+        <a href="#model" data-view-to="model">모델링 보기</a>
       </nav>
       <div class="right">
         <span class="tip">끌어서 둘러보기 · 휠로 거리 조절</span>
-        <a href="https://github.com/Seung-Won-Yu/dark-sorcerer-3d" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/Seung-Won-Yu/dark-sorcerer-3d" target="_blank" rel="noopener" translate="no">GitHub</a>
         <button id="snd" aria-pressed="true">소리 켜짐</button>
       </div>
     </header>
     <div class="hud">
-      <div class="move" aria-label="이동">
+      <div class="move" role="group" aria-label="이동">
         <span></span><button data-k="u" aria-label="앞으로">↑</button><span></span>
         <button data-k="l" aria-label="왼쪽으로">←</button><button data-k="d" aria-label="뒤로">↓</button
         ><button data-k="r" aria-label="오른쪽으로">→</button>
       </div>
-      <div id="stick" aria-label="이동 조작판"><div id="knob"></div></div>
+      <div id="stick" role="img" aria-label="이동 조작판. 손가락을 대고 갈 방향으로 끈다"><div id="knob"></div></div>
       <div class="side">
         <button class="act" data-k="run">뛰기 <kbd>Shift</kbd></button>
         <button class="act" data-k="back">뒷걸음 <kbd>X</kbd></button>
@@ -74,7 +78,7 @@
           <div id="marks" aria-hidden="true"></div>
           <input id="seek" type="range" min="0" max="1000" value="0" aria-label="재생 위치" />
         </div>
-        <output id="frame"></output>
+        <output id="frame" aria-live="off"></output>
       </div>
       <div class="opts">
         <div class="set" role="group" aria-label="속도">
@@ -116,7 +120,7 @@
     <div id="load" role="status">
       <p class="name">암흑의 마법사</p>
       <div><i id="bar"></i></div>
-      <span id="msg">불러오는 중</span>
+      <span id="msg">불러오는 중…</span>
       <button id="again" hidden onclick="location.reload()">다시 불러오기</button>
     </div>
     <noscript

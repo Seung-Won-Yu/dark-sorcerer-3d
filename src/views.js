@@ -248,6 +248,8 @@ export function setupViews(app) {
       real,
     );
     if (!M.scrub) $('seek').value = (M.t / D) * 1000;
+    const say = M.t.toFixed(1) + '초';
+    if (say !== M.say) $('seek').setAttribute('aria-valuetext', (M.say = say));
     $('frame').textContent = `${String(Math.min(Math.round(M.t * FPS), c.frames)).padStart(3, '0')} / ${c.frames}`;
   }
   const step = (i) => {
@@ -322,7 +324,7 @@ export function setupViews(app) {
   for (const e of ['change', 'pointerup']) $('seek').addEventListener(e, () => (M.scrub = false));
 
   // ───────── 모델링 보기
-  const P = { look: 'final', ex: 0, exTo: 0, light: 0, spin: true, only: -1, bone: false },
+  const P = { look: 'final', ex: 0, exTo: 0, light: 0, spin: !app.lessMotion.matches, only: -1 },
     byName = app.parts.map((p, i) => ({ ...p, i, label: PARTS[p.name][0] }));
   byName.forEach((p) => partU.uOff.value[p.i].set(...PARTS[p.name][1]));
   const total = byName.reduce((a, p) => a + p.triangles, 0),
@@ -590,8 +592,6 @@ export function setupViews(app) {
     }
     const size = box.getSize(B).length();
     P.at = box.getCenter(new THREE.Vector3());
-    if (P.only === byName.find((p) => p.name === '지팡이').i)
-      P.at.add(A.copy(app.tipAt()).applyMatrix4(inv.copy(hero.matrixWorld).invert()).setZ(0).setY(0).multiplyScalar(0));
     cam.dd = clamp(size * 1.35 + 0.35, 0.9, 5.2);
   }
   function modelTick(dt) {
@@ -734,19 +734,27 @@ export function setupViews(app) {
   for (const p of document.querySelectorAll('.panel, .deck, .bar'))
     p.addEventListener('click', (e) => e.detail > 0 && document.activeElement?.blur());
   document.querySelectorAll('[data-view-to]').forEach((b) =>
-    b.addEventListener('click', () => {
-      app.wake();
+    b.addEventListener('click', (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return; // 새 창으로 열기는 브라우저에 맡긴다
+      e.preventDefault();
+      if (b.dataset.viewTo !== view.name) history.pushState(null, '', b.hash);
       open(b.dataset.viewTo);
     }),
   );
+  /** 주소의 # 뒤를 보고 화면을 연다. 뒤로 가기와 공유한 주소가 여기로 온다 */
   const route = () => {
-    const h = decodeURIComponent(location.hash.slice(1)),
-      [name, clip] = h.split('=');
+    let h = '';
+    try {
+      h = decodeURIComponent(location.hash.slice(1));
+    } catch {
+      // 잘못 옮겨 적은 주소면 첫 화면을 연다
+    }
+    const [name, clip] = h.split('=');
     if (name === 'motion' && clip in clips) M.n = clip;
     if (name === 'motion' && view.name === 'motion' && clip in clips) pick(clip);
     else open(['motion', 'model'].includes(name) ? name : 'play');
   };
-  addEventListener('hashchange', route);
+  addEventListener('popstate', route);
   route();
   return { open, pick, M, P };
 }

@@ -184,7 +184,13 @@ export class Bolts {
     this.len = len;
     this.down = down;
     this.tick = 0;
-    this.mesh.material.uniforms.c.value.setRGB(...[[3.4, 1.35, 0.38], [1.0, 2.0, 3.4], [0.55, 3.3, 1.05]][hue]);
+    this.mesh.material.uniforms.c.value.setRGB(
+      ...[
+        [3.4, 1.35, 0.38],
+        [1.0, 2.0, 3.4],
+        [0.55, 3.3, 1.05],
+      ][hue],
+    );
   }
   step(dt, at, cam) {
     this.t -= dt;

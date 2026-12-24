@@ -70,7 +70,8 @@ export class Cloth {
       size = WIDTH * h;
     const shapes = new Int16Array(size * modes * 4);
     for (let k = 0; k < modes; k++)
-      for (let c = 0; c < 3; c++) for (let i = 0, f = (k * 3 + c) * n, o = size * k * 4 + c; i < n; i++, o += 4) shapes[o] = m[f + i];
+      for (let c = 0; c < 3; c++)
+        for (let i = 0, f = (k * 3 + c) * n, o = size * k * 4 + c; i < n; i++, o += 4) shapes[o] = m[f + i];
     const base = new Float32Array(size * 4),
       p = geometry.attributes.position;
     for (let i = 0; i < weld.length; i++) {
@@ -85,7 +86,12 @@ export class Cloth {
     n0.set(smoothNormals(base, index, n).subarray(0, n * 4));
     const type = renderer.extensions.has('EXT_color_buffer_float') ? THREE.FloatType : THREE.HalfFloatType,
       target = () =>
-        new THREE.WebGLRenderTarget(WIDTH, h, { type, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+        new THREE.WebGLRenderTarget(WIDTH, h, {
+          type,
+          minFilter: THREE.NearestFilter,
+          magFilter: THREE.NearestFilter,
+          depthBuffer: false,
+        });
     this.renderer = renderer;
     this.weights = weights;
     this.scale = scale;
@@ -95,13 +101,25 @@ export class Cloth {
     const pass = (uniforms, fragmentShader) => {
       const q = new THREE.Mesh(
         new THREE.PlaneGeometry(2, 2),
-        new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, uniforms, vertexShader, fragmentShader }),
+        new THREE.ShaderMaterial({
+          glslVersion: THREE.GLSL3,
+          depthTest: false,
+          depthWrite: false,
+          uniforms,
+          vertexShader,
+          fragmentShader,
+        }),
       );
       q.frustumCulled = false;
       return q;
     };
     this.blend = pass(
-      { shapes: { value: table(THREE.DataArrayTexture, shapes, WIDTH, h, modes, THREE.RGBAIntegerFormat, THREE.ShortType, 'RGBA16I') }, w: { value: this.w } },
+      {
+        shapes: {
+          value: table(THREE.DataArrayTexture, shapes, WIDTH, h, modes, THREE.RGBAIntegerFormat, THREE.ShortType, 'RGBA16I'),
+        },
+        w: { value: this.w },
+      },
       `precision highp float; precision highp int; precision highp isampler2DArray;
       uniform isampler2DArray shapes; uniform float w[${modes}]; layout(location = 0) out vec4 o;
       void main(){ ivec2 u = ivec2(gl_FragCoord.xy); vec3 p = vec3(0.);
@@ -113,7 +131,9 @@ export class Cloth {
         moved: { value: this.at.texture },
         base: { value: float(base) },
         rest: { value: float(n0) },
-        ring: { value: table(THREE.DataArrayTexture, ring, WIDTH, h, layers, THREE.RGIntegerFormat, THREE.UnsignedShortType, 'RG16UI') },
+        ring: {
+          value: table(THREE.DataArrayTexture, ring, WIDTH, h, layers, THREE.RGIntegerFormat, THREE.UnsignedShortType, 'RG16UI'),
+        },
       },
       `precision highp float; precision highp int; precision highp usampler2DArray;
       uniform highp sampler2D moved, base, rest; uniform usampler2DArray ring; layout(location = 0) out vec4 o;

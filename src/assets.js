@@ -85,12 +85,17 @@ export function unpackEnv(buf) {
 }
 
 // 사파리 17 아래는 createImageBitmap의 옵션을 제대로 지키지 않는다
-const safari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent) && Number(navigator.userAgent.match(/Version\/(\d+)/)?.[1] || 99),
+const safari =
+    /^((?!chrome|android).)*safari/i.test(navigator.userAgent) && Number(navigator.userAgent.match(/Version\/(\d+)/)?.[1] || 99),
   bitmap = typeof createImageBitmap === 'function' && !(safari && safari < 17);
 async function image(name, flip, quiet) {
   const blob = new Blob([await bytes(name, quiet)], { type: 'image/avif' });
   if (bitmap)
-    return createImageBitmap(blob, { ...(flip ? { imageOrientation: 'flipY' } : {}), premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    return createImageBitmap(blob, {
+      ...(flip ? { imageOrientation: 'flipY' } : {}),
+      premultiplyAlpha: 'none',
+      colorSpaceConversion: 'none',
+    });
   const u = URL.createObjectURL(blob),
     img = await new THREE.ImageLoader().loadAsync(u);
   URL.revokeObjectURL(u);
@@ -107,21 +112,50 @@ export async function texture(name, { srgb = false, flip = false, repeat = false
   if (files[`tex/hi/${name}.avif`]) loaded.push({ name, t, flip });
   return t;
 }
-/** 화면이 뜬 뒤 원래 크기 그림을 하나씩 받아, calm()이 참인 틈에 갈아 끼운다 */
+/** 화면이 뜬 뒤 원래 크기 그림을 하나씩 받아 갈아 끼운다. calm()이 참이면 빨리, 아니면 드문드문 */
 export async function sharpen(renderer, calm, first = []) {
   const rank = (n) => (first.includes(n) ? first.indexOf(n) : 99);
   loaded.sort((a, b) => rank(a.name) - rank(b.name));
+  if (!bitmap) return; // 조각으로 나눌 수 없는 브라우저는 처음 그림을 그대로 쓴다
   for (const { name, t, flip } of loaded) {
     const img = await image(`tex/hi/${name}.avif`, flip, true).catch(() => null);
     if (!img) return;
-    while (!calm()) await new Promise((r) => setTimeout(r, 120));
-    const old = t.image;
-    t.dispose();
-    t.image = img;
-    t.needsUpdate = true;
-    renderer.initTexture(t);
-    old.close?.();
-    img.close?.();
-    await new Promise((r) => setTimeout(r, 60));
+    await swap(renderer, t, img, calm);
+    img.close();
   }
+}
+const frame = () => new Promise((r) => requestAnimationFrame(r)),
+  TILE = 512;
+/**
+ * 4096 그림을 한 번에 넘기면 화면이 0.1~0.2초 멈춘다. 빈 자리를 먼저 잡고 한 장에 한 조각씩 채운 뒤,
+ * 다 차면 그래픽카드 쪽 그림만 바꿔 끼운다. 재질은 같은 Texture를 계속 가리킨다. (lib/의 three.js r188 내부 값을 쓴다)
+ */
+async function swap(renderer, t, img, calm) {
+  const { width: w, height: h } = img,
+    n = new THREE.Texture({ width: w, height: h }),
+    tile = new THREE.Texture(),
+    at = new THREE.Vector2();
+  for (const k of ['colorSpace', 'anisotropy', 'wrapS', 'wrapT', 'flipY']) n[k] = t[k];
+  n.source.dataReady = false; // 자리만 잡고 넘기지는 않는다
+  n.needsUpdate = true;
+  renderer.initTexture(n);
+  n.generateMipmaps = false;
+  for (let y = 0; y < h; y += TILE)
+    for (let x = 0; x < w; x += TILE) {
+      const last = y + TILE >= h && x + TILE >= w;
+      tile.image = await createImageBitmap(img, x, y, Math.min(TILE, w - x), Math.min(TILE, h - y), {
+        premultiplyAlpha: 'none',
+        colorSpaceConversion: 'none',
+      });
+      await frame();
+      if (!calm()) for (let k = 0; k < 3; k++) await frame();
+      n.generateMipmaps = last; // 작은 크기들은 마지막 조각 뒤에 한 번만 만든다
+      renderer.copyTextureToTexture(tile, n, null, at.set(x, y));
+      tile.image.close();
+    }
+  const now = renderer.properties.get(t),
+    old = now.__webglTexture;
+  now.__webglTexture = renderer.properties.get(n).__webglTexture;
+  renderer.getContext().deleteTexture(old);
+  t.image.close?.();
 }

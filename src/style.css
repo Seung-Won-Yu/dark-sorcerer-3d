@@ -86,7 +86,7 @@ body.witch {
 }
 .side {
   display: grid;
-  grid-template-columns: repeat(6, auto);
+  grid-template-columns: repeat(5, auto);
   gap: 6px;
 }
 button,
@@ -708,6 +708,10 @@ input[type='range']::-moz-range-thumb {
   .side {
     grid-template-columns: repeat(4, auto);
   }
+  /* 열다섯 개를 네 칸씩 놓으면 하나가 비어, 누르고 있는 단추를 두 칸으로 넓힌다 */
+  .act[data-k='run'] {
+    grid-column: span 2;
+  }
 }
 @media (max-width: 1100px) {
   .tip,
@@ -875,7 +879,10 @@ input[type='range']::-moz-range-thumb {
 /* 가로 휴대폰: 높이가 모자라 단추를 넓게 편다 */
 @media (pointer: coarse) and (max-height: 500px) {
   .side {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
+  }
+  .act[data-k='run'] {
+    grid-column: auto;
   }
   .act {
     height: 40px;

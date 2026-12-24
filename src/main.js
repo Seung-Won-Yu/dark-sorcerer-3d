@@ -327,7 +327,7 @@ const flameMat = new THREE.ShaderMaterial({
   transparent: true,
   depthWrite: false,
   blending: THREE.AdditiveBlending,
-  vertexShader: `uniform float uMg; uniform vec2 uDawn; varying vec2 vUv; varying float vS; varying float vF; void main(){ vUv = uv; vec4 c = modelMatrix*instanceMatrix*vec4(0., 0., 0., 1.); float on = smoothstep(uDawn.x-1.5, uDawn.x+1.5, c.z); vS = c.z*1.7+c.x; vec3 r = normalize(cross(vec3(0., 1., 0.), cameraPosition-c.xyz)); vec4 w = vec4(c.xyz+r*position.x*(.95+.25*uMg)+vec3(0., position.y*(1.15+.75*uMg)*on*(1.+.9*on*(1.-on)), 0.), 1.); vF = on*uDawn.y*exp(-pow(distance(w.xyz, cameraPosition)*.045, 2.)); gl_Position = projectionMatrix*viewMatrix*w; }`,
+  vertexShader: `uniform float uMg; uniform vec4 uDawn; varying vec2 vUv; varying float vS; varying float vF; void main(){ vUv = uv; vec4 c = modelMatrix*instanceMatrix*vec4(0., 0., 0., 1.); float on = smoothstep(uDawn.x-1.5, uDawn.x+1.5, c.z)*smoothstep(uDawn.w-1.5, uDawn.w+1.5, abs(c.z-uDawn.z)); vS = c.z*1.7+c.x; vec3 r = normalize(cross(vec3(0., 1., 0.), cameraPosition-c.xyz)); vec4 w = vec4(c.xyz+r*position.x*(.95+.25*uMg)+vec3(0., position.y*(1.15+.75*uMg)*on*(1.+.9*on*(1.-on)), 0.), 1.); vF = on*uDawn.y*exp(-pow(distance(w.xyz, cameraPosition)*.045, 2.)); gl_Position = projectionMatrix*viewMatrix*w; }`,
   fragmentShader: `${WITCH} uniform float uT; varying vec2 vUv; varying float vS, vF; float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1)))*43758.5453); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1, 0)), f.x), mix(h(i+vec2(0, 1)), h(i+vec2(1, 1)), f.x), f.y); } float fb(vec2 p){ return n(p)*.55+n(p*2.1+3.)*.28+n(p*4.3+7.)*.17; }
   void main(){ vec2 p = vec2((vUv.x-.5)*2., vUv.y); float t = uT*1.6+vS; p.x += (fb(vec2(p.x*1.5+vS, p.y*2.4-t*1.7))-.5)*.85*p.y; float w = mix(.72, .05, pow(p.y, .75)), b = 1.-smoothstep(w*.25, w, abs(p.x)), e = fb(vec2(p.x*3.4+vS*2., p.y*2.6-t*2.6)), k = b*smoothstep(p.y*1.0-.04, p.y*1.0+.30, e+.16*b)*smoothstep(0., .1, p.y); float e2 = fb(vec2(p.x*7.+vS, p.y*5.2-t*4.2)); vec3 c = mix(vec3(.95, .075, .006), vec3(1., .33, .05), smoothstep(.30, 1., k*(.55+.9*e2))); gl_FragColor = vec4(witch(c)*k*k*(.45+1.5*e2)*(2.1+.9*uMg)*vF, 1.); }`,
 });
@@ -401,6 +401,9 @@ const input = { keys: new Set(), joy: null, run: false, drag: 0 },
     Space: '부양',
     KeyH: '피격',
     KeyF: '왕좌',
+    KeyT: '턱괴기',
+    KeyV: '망토젖히기',
+    KeyG: '불끄기',
   };
 let sound = null;
 const wake = () => sound?.wake();
@@ -580,6 +583,9 @@ const S = {
   bp: 0,
   sit: null,
   sitW: 0,
+  chin: false, // 왕좌에서 턱을 괴고 있는가
+  chinW: 0,
+  bored: 12, // 이만큼(초) 가만히 서 있으면 망토를 젖힌다
   step: 0,
   y: [0, 0],
   yv: [0, 0],
@@ -625,9 +631,11 @@ const RULE = {
   손뻗기: { hit: [2.333], free: 0.6, rate: 1.12 },
   마법진: { hit: [1.2, 3.25], free: 0.5, rate: 1.08, voice: [['내려찍기'], ['치켜들기', { gain: 0.8, rate: 0.9 }]] },
   순간이동: { hit: [0.8], free: 0.42, rate: 1.1, from: 0, voice: [['겨누기', { gain: 0.75, rate: 0.72 }]] },
+  망토젖히기: { hit: [1.167], free: 1.0, rate: 1.05, voice: [['천', { gain: 1.4, rate: 0.72 }]] },
+  불끄기: { hit: [1.5], free: 0.7, rate: 1.05, voice: [['손뻗기', { gain: 0.5, rate: 0.75 }]] },
 };
 /** 떠 있을 때는 하체는 그대로 떠 있고 상체로만 주문을 쓴다. 여기 없는 동작은 땅에 내려와서 한다 */
-const AIR = new Set(['베기', '겨누기', '치켜들기', '손뻗기', '순간이동', '피격', '피격옆', '피격머리', '피격막기']),
+const AIR = new Set(['베기', '겨누기', '치켜들기', '손뻗기', '순간이동', '불끄기', '피격', '피격옆', '피격머리', '피격막기']),
   FLY = { v: 2.7, fast: 5.2 };
 /** 공격 맞기: 누를 때마다 다른 동작. dir [앞, 왼쪽] 날아오는 쪽, at 맞는 자리, again 다시 맞을 수 있는 때 */
 const HITS = {
@@ -671,9 +679,10 @@ function attack(n, as) {
   if (!ready) return;
   if (n === '왕좌') return throne();
   if (n === '부양') return float();
+  if (n === '턱괴기') return chin();
   if (S.sit) {
     if (S.sit.m === 'go' || S.sit.m === 'turn') S.sit = null;
-    else return;
+    else if (n !== '불끄기' || S.sit.m !== 'on') return; // 앉은 채로는 손짓 하나만 한다
   }
   if (S.att && !S.att.out && S.att.t < (n === '피격' && HITS[S.att.n] ? HITS[S.att.n].again : S.att.free)) {
     S.next = { n, as, t: S.t };
@@ -683,7 +692,7 @@ function attack(n, as) {
   if (n === '피격') n = as || nextHit();
   if (S.fl && !AIR.has(n)) S.fl = false;
   S.att?.voice.forEach((v) => v?.stop());
-  S.att = begin(n);
+  S.att = S.sit ? fromSeat(n) : begin(n);
   hist.length = 0;
 }
 /** 동작 하나를 t초부터 시작할 때 필요한 값. loud면 소리도 맞춰 튼다 */
@@ -725,6 +734,11 @@ function begin(n, t = RULE[n]?.from ?? clips[n].span?.[0] ?? 0, loud = true) {
     voice,
   };
 }
+/** 앉은 채로 하는 손짓: 팔걸이에서 바로 들어 올리고, 손을 내리기 전에 팔걸이로 돌아간다 */
+function fromSeat(n) {
+  S.chin = false;
+  return Object.assign(begin(n, 0.55), { end: 2.45, blend: 0.8 });
+}
 /** 떠오르기와 내려서기 */
 function float() {
   if (!ready || S.sit || (S.att && !S.att.out && S.att.t < S.att.free)) return;
@@ -735,12 +749,32 @@ function float() {
 /** 왕좌로 걸어가 돌아서 앉는다. 앉아 있을 때 다시 누르면 일어선다 */
 const SEAT = V3(0, 0, TZ - 6.25),
   nearSeat = () => hero.position.distanceTo(SEAT) < 24;
+function rise() {
+  // 일어서는 동작은 첫 0.2초에 편 왼팔을 팔걸이에서 급히 굽힌다. 턱을 괸 팔에는 그 꺾임이 드러나므로 지나친 데서 시작한다
+  Object.assign(S.sit, { m: 'up', t: S.chin ? 0.27 : 0 });
+  S.chin = false;
+  if (S.att) S.att.out = true;
+}
+/** 턱을 괴거나 푼다. 서 있었으면 왕좌로 가서 앉은 다음에 괸다 */
+function chin() {
+  if (S.sit?.m === 'on') lean(!S.chin);
+  else if (S.sit) S.sit.chin = !S.sit.chin;
+  else {
+    throne();
+    if (S.sit) S.sit.chin = true;
+  }
+}
+function lean(on) {
+  if (S.att) S.att.out = true;
+  S.chin = on;
+  S.rest = 0;
+  sound?.play('천', { delay: 0.35, gain: 0.55, rate: 0.9 });
+}
+const seatClip = (m) => (m === 'down' ? '앉기' : m === 'up' ? '일어서기' : S.chin ? '턱괴기' : '앉아있기');
 function throne() {
   if (S.sit) {
-    if (S.sit.m === 'on') {
-      S.sit.m = 'up';
-      S.sit.t = 0;
-    } else if (S.sit.m === 'go') S.sit = null;
+    if (S.sit.m === 'on') rise();
+    else if (S.sit.m === 'go') S.sit = null;
     return;
   }
   if (!nearSeat() || (S.att && S.att.t < S.att.free)) return;
@@ -798,6 +832,17 @@ function strike(A, i) {
     }
   } else if (A.n === '순간이동') {
     blink();
+  } else if (A.n === '망토젖히기') {
+    gust(hero.position, 0.9);
+    dust.step1(hero.position, y, 3);
+    ravens.shock(hero.position, 7);
+  } else if (A.n === '불끄기') {
+    hand(v2);
+    fires(hush.on);
+    sparks.burst(v2, 70, 0.6, 3.4, { g: 3, life: 0.7 });
+    flare(v2, FIRE, hush.on ? 7 : 16, 5);
+    gust(hero.position, 0.8);
+    ravens.shock(hero.position, 18);
   } else if (A.n === '손뻗기') {
     hand(v2);
     sparks.burst(v2, 90, 0.8, 4.2, { g: 4, life: 0.8 });
@@ -851,6 +896,38 @@ function blink() {
   gust(hero.position, 0.6);
   S.gustAt = S.t;
 }
+/** 성의 불: on이면 꺼져 있다. z는 손을 쥔 자리, r은 거기서부터 불이 꺼진 거리, k는 어두워진 정도 */
+const hush = { on: false, z: 0, r: -9, k: 0 },
+  DUSK = { win: 1.2, body: 0.75, eye: 2.4, key: 0.5, moon: 1.35, fire: 0.08 },
+  REACH = 52;
+function fires(lit) {
+  hush.on = !lit;
+}
+/** 불은 가까운 화로부터 하나씩 꺼지고, 다시 켤 때는 먼 데서부터 살아나 다가온다 */
+function snuff(dt) {
+  const was = hush.r;
+  hush.r = hush.on ? Math.min(REACH, hush.r + 17 * dt) : Math.max(-9, hush.r - 30 * dt);
+  hush.k = damp(hush.k, hush.on ? 1 : 0, 2.6, dt);
+  if (hush.r === was) {
+    if (hush.k < 0.002) hush.k = 0;
+    hush.z = hero.position.z;
+    return;
+  }
+  const a = Math.min(was, hush.r),
+    b = Math.max(was, hush.r),
+    k0 = Math.round(-hush.z / BAY);
+  for (let k = k0 - 5; k <= k0 + 5; k++)
+    for (const [x, o] of [
+      [-3.35, 2.5],
+      [3.35, 7.5],
+    ]) {
+      const z = -k * BAY - o,
+        d = Math.abs(z - hush.z);
+      if (d < a || d >= b || z < TZ) continue;
+      sparks.burst(v3.set(x, 1.4, z), hush.on ? 14 : 26, 0.5, hush.on ? 1.6 : 3.2, { g: -0.6, life: 1.1 });
+      if (d < 26) sound?.play('천', { gain: 0.5 * (1 - d / 32), rate: hush.on ? 1.5 : 1.15 });
+    }
+}
 /** 떠오르는 순간 */
 function lift() {
   sparks.ring(hero.position, 90, 2.6, 2.2, { hue: 2, g: 1.5 });
@@ -867,6 +944,7 @@ const ring = { k: '', at: V3(), y: 0, r: 1.2 };
 function dispel() {
   Object.assign(S, { mg: 0, mgHold: 0, gone: 0, fl: false });
   circle.power = 0;
+  Object.assign(hush, { on: false, r: -9, k: 0 });
   sorcery(0);
 }
 function sorcery(dt) {
@@ -1188,10 +1266,7 @@ function tick(dt) {
     A = S.att;
   if (Q && manual) {
     if (Q.m === 'go' || Q.m === 'turn') Q = S.sit = null;
-    else if (Q.m === 'on' && Q.t > 0.5) {
-      Q.m = 'up';
-      Q.t = 0;
-    }
+    else if (Q.m === 'on' && Q.t > 0.5) rise();
   }
   if (want) {
     const cs = Math.cos(cam.yaw),
@@ -1379,6 +1454,7 @@ function tick(dt) {
   if (Q?.m === 'down' && Q.t >= dur('앉기')) {
     Q.m = 'on';
     Q.t = 0;
+    S.chin = !!Q.chin;
   }
   if (Q?.m === 'up' && Q.t >= dur('일어서기') - 0.25) S.sit = Q = null;
   if (still && Q) {
@@ -1404,10 +1480,22 @@ function tick(dt) {
     part = air ? 'air' : 'ground',
     blend = air ? 0.95 : S.part === 'air' ? 0.6 : 0.52;
   if (still && Q) {
-    const n = { down: '앉기', on: '앉아있기', up: '일어서기' }[Q.m];
+    const n = seatClip(Q.m),
+      from = S.part;
     spec = { W: { [n]: [1, Q.m === 'on' ? Q.t % dur(n) : Q.t, 1] } };
     part = n;
-    blend = 0.48;
+    blend = n === '턱괴기' || from === '턱괴기' ? (Q.m === 'up' ? 0.95 : 1.35) : from.startsWith('불끄기') ? 1.1 : 0.48;
+    if (S.att && !S.att.out) {
+      spec = {
+        ...spec,
+        over: { [S.att.n]: [1, S.att.t, S.att.rate] },
+        bones: motion.left,
+        shapes: motion.leftShapes,
+        turn: motion.leftTurn,
+      };
+      part = S.att.n + S.att.id;
+      blend = S.att.blend;
+    }
   } else if (S.att && !S.att.out) {
     const w = { [S.att.n]: [1, S.att.t, S.att.rate] };
     spec = air ? { ...spec, over: w, bones: motion.upper, shapes: motion.upperShapes } : { W: w };
@@ -1447,6 +1535,16 @@ function tick(dt) {
     });
   }
   finish(dt, { want, busy, bk, still, Q, diff, wm, bw, us, g, aw, tw, sw_, air, ix, iy });
+  if (view.name === 'play' && !lessMotion.matches) idle();
+}
+/** 손을 놓고 있으면 스스로 하는 몸짓: 앉아 있으면 턱을 괴고, 서 있으면 이따금 망토를 젖힌다 */
+function idle() {
+  if (S.sit) {
+    if (S.sit.m === 'on' && !S.chin && S.rest > 8) lean(true);
+  } else if (!S.fl && S.rest > S.bored) {
+    attack('망토젖히기');
+    S.bored = rnd(14, 24);
+  }
 }
 /** 마우스가 가리키는 곳. 가만히 서 있으면 고개가 한 박자 늦게 그쪽을 내려다본다 */
 const mouse = { x: 0, y: 0, at: -1e9 },
@@ -1501,15 +1599,19 @@ function finish(dt, { want, busy, bk, still, Q, diff, wm, bw, us, g, aw, tw, sw_
     );
     S.nod = damp(S.nod, watch ? clamp(-eyeTo.y / Math.hypot(eyeTo.x, eyeTo.z), -0.1, 0.24) : 0, 1.8, dt);
   }
+  S.chinW = damp(S.chinW, sw_ > 0.5 && S.chin ? 1 : 0, 3.2, dt);
   hero.rotation.set(0, S.head, 0);
   hero.rotateX(S.pitch);
   hero.rotateZ(S.lean);
-  alive(dt, (1 - wm) * (1 - bw) * g * (1 - tw) * (1 - S.flW));
+  const loose = 1 - 0.92 * S.chinW; // 턱을 괸 동안에는 고개가 주먹에서 떨어지지 않게
+  alive(dt, (1 - wm) * (1 - bw) * g * (1 - tw) * (1 - S.flW) * (1 - S.chinW));
   for (const [b, k] of [
     ['Neck', 0.4],
     ['Head', 0.6],
   ])
-    bones[b].quaternion.multiply(q1.setFromAxisAngle(v2.set(0, 1, 0), S.look * k)).multiply(q1.setFromAxisAngle(AX.x, S.nod * k));
+    bones[b].quaternion
+      .multiply(q1.setFromAxisAngle(v2.set(0, 1, 0), S.look * k * loose))
+      .multiply(q1.setFromAxisAngle(AX.x, S.nod * k * loose));
   // 망토: 방향을 틀거나 멈추면 늦게 따라온다
   const sw = S.sway,
     spr = (x, v, to, k, c) => {
@@ -1539,7 +1641,7 @@ function finish(dt, { want, busy, bk, still, Q, diff, wm, bw, us, g, aw, tw, sw_
       : S.tn && tw > 0
         ? ['돌아서기', S.tn.t, tw * 0.6]
         : sw_ > 0 && S.last
-          ? [{ down: '앉기', on: '앉아있기', up: '일어서기' }[S.last], S.lastT, sw_]
+          ? [seatClip(S.last), S.lastT, sw_]
           : null,
     E = src && clips[src[0]]['불씨'],
     eb = E ? lerp(1.05, E[Math.min(Math.round(src[1] * 30), E.length - 1)] || 1, src[2]) : 1.05 + 0.07 * Math.sin(S.t * 3.1);
@@ -1621,7 +1723,7 @@ function aimCamera(dt, { want, busy, bk, Q, us, sw_, ix, iy }) {
   cam.dist = damp(cam.dist, cam.dd * (1 + 0.2 * us), 5, dt);
   cam.shake = Math.max(0, cam.shake - dt * 2.4);
   v1.copy(hero.position);
-  v1.y += lerp(1.66, 1.13, smoothstep(cam.dist, 1.45, 4.1)) + cam.bob + 0.12 * sw_;
+  v1.y += lerp(lerp(1.66, 1.34, sw_), lerp(1.13, 1.25, sw_), smoothstep(cam.dist, 1.45, 4.1)) + cam.bob;
   v1.z -= 0.3 * sw_;
   cam.at.lerp(v1, 1 - Math.exp(-9 * dt));
   const cp = Math.cos(cam.pitch),
@@ -1690,19 +1792,21 @@ function aimCamera(dt, { want, busy, bk, Q, us, sw_, ix, iy }) {
 /** 무대 불: 방(front까지 켜짐), 창밖 달빛, 인물, 눈빛의 밝기. 전시 화면만 바꾸고, 나가면 천천히 1로 돌아온다 */
 const stage = { front: -1e3, room: 1, win: 1, body: 1, eye: 1, turn: 0, key: 1, moon: 1, fire: 1 };
 function setStage() {
-  magicU.uDawn.value.set(stage.front, stage.room);
+  magicU.uDawn.value.set(stage.front, stage.room, hush.z, hush.r);
   scene.environmentIntensity = 1.3 * stage.body;
   scene.fog.color.setRGB(...FOG).multiplyScalar(stage.win);
   if (view.name !== 'model') scene.background.copy(scene.fog.color);
 }
 function lights(dt) {
+  snuff(dt);
   if (view.name !== 'show')
     for (const k of ['room', 'win', 'body', 'eye', 'key', 'moon', 'fire', 'turn']) {
-      const to = k === 'turn' ? 0 : 1;
+      const to = k === 'turn' ? 0 : hush.on ? (DUSK[k] ?? 1) : 1;
       stage[k] = Math.abs(stage[k] - to) < 0.004 ? to : damp(stage[k], to, 3.2, dt);
     }
   setStage();
-  const lit = (z) => stage.room * smoothstep(z, stage.front - 3, stage.front + 3);
+  const lit = (z) =>
+    stage.room * smoothstep(z, stage.front - 3, stage.front + 3) * smoothstep(Math.abs(z - hush.z), hush.r - 3, hush.r + 3);
   rig.position.copy(hero.position);
   rig.rotation.y = cam.yaw + stage.turn;
   {
@@ -1716,7 +1820,8 @@ function lights(dt) {
     moon.intensity *= stage.moon;
     fireRim.intensity *= stage.fire;
     for (const l of [key, low, fireRim, moon, ember, torch]) l.intensity *= stage.body;
-    glow.ember.emissiveIntensity *= stage.body;
+    glow.ember.emissiveIntensity *= stage.body * (1 + 0.6 * hush.k);
+    for (const l of [ember, torch]) l.intensity *= 1 + 1.6 * hush.k; // 어두울수록 지팡이 불씨가 둘레를 밝힌다
   }
   const z0 = hero.position.z,
     near = (x, off) => {
@@ -1735,8 +1840,9 @@ function lights(dt) {
   film.uniforms.uT.value = S.t;
   throneLight.intensity = 9 * lit(TZ - 5.3) * (0.92 + 0.08 * Math.sin(S.t * 8.3) + 0.06 * Math.sin(S.t * 21));
   placeBays(z0);
-  $('seat').classList.toggle('off', !nearSeat());
+  for (const n of ['seat', 'chin']) $(n).classList.toggle('off', !nearSeat());
   $('seat').firstChild.data = S.sit && S.sit.m === 'on' ? '일어서기 ' : '왕좌 앉기 ';
+  $('fire').firstChild.data = hush.on ? '불 켜기 ' : '불 끄기 ';
 }
 /** 서 있는 몸: 숨에 따라 가슴과 어깨가 오르고, 고개와 빈손이 조금씩 움직이며 가끔 주먹을 쥔다 */
 const nod = (t, a) => Math.sin(t * 0.71 + a) * 0.5 + Math.sin(t * 1.27 + a * 2.3) * 0.3 + Math.sin(t * 2.13 + a * 4.1) * 0.2,
@@ -1836,9 +1942,12 @@ async function load() {
       size = (n) => H.meshes.find((m) => m.name === n).targets;
     motion.upper = H.bones.map((b, i) => (lower.has(b.name) ? -1 : i)).filter((i) => i >= 0);
     motion.upperShapes = [];
+    motion.left = ['ShoulderL', 'UpperArmL', 'ForearmL', 'HandL'].map((n) => H.bones.findIndex((b) => b.name === n));
+    motion.leftShapes = [];
     let at = 0;
     for (const n of H.order) {
       if (n === '망토' || n === '장갑') for (let i = 0; i < size(n); i++) motion.upperShapes.push(at + i);
+      if (n === '장갑') motion.leftShapes.push(at + 1); // [0]은 지팡이를 쥔 손
       at += size(n);
     }
   }
@@ -1943,6 +2052,18 @@ async function load() {
     }
   }
   hero.add(body);
+  {
+    // 앉으면 가슴이 기울어 같은 팔 동작도 아래로 처진다. 주먹을 쥐는 순간의 팔이 서 있을 때와 같은 쪽을 보게 할 회전
+    const chest = (n, t) => {
+      motion.write(motion.eval({ [n]: [1, t] }, motion.out));
+      hero.updateMatrixWorld(true);
+      return new THREE.Quaternion().setFromRotationMatrix(bones.Chest.matrixWorld);
+    };
+    const sit = chest('앉아있기', 0),
+      stand = chest('불끄기', 1.5),
+      c = bones.ShoulderL.quaternion.clone();
+    motion.leftTurn = [motion.left[1], c.clone().invert().multiply(sit.invert()).multiply(stand).multiply(c)];
+  }
   hero.updateMatrixWorld(true);
   patchSkeleton(skeleton, sk[0]);
   // 지팡이 끝: 불씨가 있는 자리를 오른손 뼈 기준으로 적어 둔다
@@ -2144,7 +2265,7 @@ async function load() {
   draw();
   views = setupViews({
     ...{ S, cam, view, ptr, input, hero, bones, motion, clips, scene, camera, renderer, rig, sk, capeU, lessMotion },
-    ...{ begin, dur, finish, put, thud, slope, resize, dispel, attack, gust, lens, mouse },
+    ...{ begin, dur, finish, put, thud, slope, resize, dispel, attack, rise, fires, gust, lens, mouse },
     ...{
       stage,
       setStage,

@@ -70,13 +70,19 @@ export class Motion {
     }
     return p;
   }
-  /** 바탕 W 위에 다른 동작을 정한 뼈에만 덮는다(떠 있는 채로 주문을 쓸 때) */
+  /** 바탕 W 위에 다른 동작을 정한 뼈에만 덮는다(떠 있거나 앉은 채로 주문을 쓸 때). turn은 [뼈, 회전]: 그 뼈가 서 있을 때와 같은 쪽을 보게 돌린다 */
   compose(spec, p) {
     this.eval(spec.W, p);
     if (spec.over) {
       const o = this.eval(spec.over, this.layer);
       for (const b of spec.bones) p.q.set(o.q.subarray(b * 4, b * 4 + 4), b * 4);
       for (const i of spec.shapes) p.w[i] = o.w[i];
+      if (spec.turn) {
+        const [b, r] = spec.turn;
+        Q.fromArray(p.q, b * 4)
+          .premultiply(r)
+          .toArray(p.q, b * 4);
+      }
     }
     return p;
   }
@@ -190,7 +196,8 @@ export class Motion {
     return [Math.max(a - 0.07, 0), Math.min(b + 0.1, this.dur(n))];
   }
 }
-const clamp = (x, a, b) => Math.min(Math.max(x, a), b);
+const clamp = (x, a, b) => Math.min(Math.max(x, a), b),
+  Q = new THREE.Quaternion();
 /** d에서 s로 가는 회전을 회전축×각도로 */
 function between(s, d, i, out) {
   const [ax, ay, az, aw] = [s[i], s[i + 1], s[i + 2], s[i + 3]],

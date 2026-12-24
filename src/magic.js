@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 
 /** uMg: 마법의 기운(0~1). 이 값 하나로 방 안의 모든 불빛이 주황에서 녹색으로 넘어간다.
-    uDawn: 불이 켜진 데까지의 z와 방의 밝기. 전시 화면에서만 바뀐다 */
-export const magicU = { uMg: { value: 0 }, uDawn: { value: new THREE.Vector2(-1e3, 1) } };
+    uDawn: [불이 켜진 데까지의 z, 방의 밝기, 불을 끈 자리의 z, 거기서부터 꺼진 거리]. 앞의 둘은 전시 화면, 뒤의 둘은 불 끄기가 바꾼다 */
+export const magicU = { uMg: { value: 0 }, uDawn: { value: new THREE.Vector4(-1e3, 1, 0, -9) } };
 /** 주황빛이 도는 만큼만 녹색으로 돌린다. 달빛과 회색 돌은 그대로 둔다 */
 export const WITCH =
-  'uniform float uMg; vec3 witchBy(vec3 c, float m){ return c+max(c.r-c.b, 0.)*m*vec3(-.82, .42, .10); } vec3 witch(vec3 c){ return witchBy(c, uMg); } uniform vec2 uDawn; float dawn(float z){ return uDawn.y*smoothstep(uDawn.x-3., uDawn.x+3., z); }';
+  'uniform float uMg; vec3 witchBy(vec3 c, float m){ return c+max(c.r-c.b, 0.)*m*vec3(-.82, .42, .10); } vec3 witch(vec3 c){ return witchBy(c, uMg); } uniform vec4 uDawn; vec3 dawn(float z){ return uDawn.y*smoothstep(uDawn.x-3., uDawn.x+3., z)*mix(vec3(.13, .20, .31), vec3(1.), smoothstep(uDawn.w-3., uDawn.w+3., abs(z-uDawn.z))); }';
 export function tint(color, [r, g, b], k = magicU.uMg.value) {
   const w = Math.max(r - b, 0) * k;
   return color.setRGB(r - 0.82 * w, g + 0.42 * w, b + 0.1 * w);

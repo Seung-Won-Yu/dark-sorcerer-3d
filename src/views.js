@@ -21,6 +21,14 @@ const GROUPS = [
     ],
   ],
   [
+    '몸짓',
+    [
+      ['망토젖히기', '망토 젖히기', '왼손으로 자락을 잡아 뒤로 떨친다'],
+      ['불끄기', '불 끄기', '주먹을 쥐면 성의 불이 차례로 꺼진다'],
+      ['턱괴기', '턱 괴기', '왕좌에 기대어 지루한 듯 내려다본다'],
+    ],
+  ],
+  [
     '이동',
     [
       ['서있기', '서 있기', '숨 쉬고 고개를 돌린다'],
@@ -101,9 +109,10 @@ export function setupViews(app) {
   }
   const order = GROUPS.flatMap(([, i]) => i.map(([n]) => n)),
     moving = new Set(['걷기', '뛰기', '뒷걸음', '활공']),
-    seated = new Set(['앉기', '앉아있기', '일어서기']),
+    seated = new Set(['앉기', '앉아있기', '턱괴기', '일어서기']),
     flying = new Set(['부양', '활공']);
   function pick(n, t = 0) {
+    if (n !== '불끄기') app.fires(true);
     M.n = n;
     M.t = t;
     M.play = true;
@@ -241,7 +250,7 @@ export function setupViews(app) {
         ...still,
         wm: M.n === '서있기' ? 0 : 1,
         busy: M.n !== '서있기',
-        aw: act || M.n === '앉아있기' ? 1 : 0,
+        aw: act || M.sat ? 1 : 0,
         us: M.n === '뛰기' ? 1 : 0,
         sw_: M.sat ? 1 : 0,
         air: S.fl,
@@ -684,6 +693,8 @@ export function setupViews(app) {
       next: null,
       sit: null,
       sitW: 0,
+      chin: false,
+      chinW: 0,
       tn: null,
       tnW: 0,
       fl: false,

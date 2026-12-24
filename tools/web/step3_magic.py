@@ -5,8 +5,8 @@ import bpy, sys, os, math, time, numpy as np
 t0 = time.time()
 sys.dont_write_bytecode = True
 H = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [H + "/../character", H + "/../shared"]
-import anim as AN, gait as G, capesim as CS, skirt as SK, acts as K_
+sys.path[:0] = [H, H + "/../character", H + "/../shared"]
+import anim as AN, gait as G, capesim as CS, skirt as SK, acts as K_, step3_poise as PO
 from kit import co, ss
 from gait import TAU, sm
 
@@ -180,7 +180,8 @@ def warp(b, t):
     return o
 
 
-ACT = {"마법진": rite, "부양": hover, "활공": glide, "순간이동": warp}
+ACT = {"마법진": rite, "부양": hover, "활공": glide, "순간이동": warp, **PO.motions(keyed)}
+LEN.update(PO.LEN)
 JN = lambda b: (("Hips", b.J["Hips"][0]), ("Head", b.J["Head"][0]), ("Foot.L", b.AN), ("Foot.R", b.AN * G.MX), ("Hand.L", b.WR), ("Hand.R", b.WR * G.MX))
 
 
@@ -208,7 +209,7 @@ def clip(b, n):
     ac = np.linalg.norm(Q[2:] - 2 * Q[1:-1] + Q[:-2], axis=2)
     print("INS", n, "골반 높이", z.min().round(3), z.max().round(3), "손 벌어짐 mm", round(max(d["_gap"] for d in D) * 1000, 1), "팔꿈치", round(min(d["_ang"] for d in D)), round(max(d["_ang"] for d in D)),
           "최대 변화 cm(프레임)", [(q, round(float(ac[:, i].max()) * 100, 1), int(ac[:, i].argmax())) for i, (q, _) in enumerate(JN(b))], "발 높이", P[:, 2:4, 2].min().round(3), flush=True)
-    return dict(D=D, ph=t / N, w=w, z=z - (UP if lp else 0.0), dist=np.zeros(N), v=v, O=O)
+    return PO.dress(n, t, dict(D=D, ph=t / N, w=w, z=z - (UP if lp else 0.0), dist=np.zeros(N), v=v, O=O))
 
 
 b = AN.body()
@@ -228,7 +229,8 @@ if len(A) > 2:      # 자세만: 여러 순간을 나란히 그린다
     sc.collection.objects.link(cam)
     sc.camera = cam
     cam.data.type = "ORTHO"
-    cam.data.ortho_scale = 2.75
+    AT = [float(x) for x in A[3].split(",")] if len(A) > 3 else (0, -0.2, 1.15, 2.75)      # 볼 자리 x,y,z와 폭
+    cam.data.ortho_scale = AT[3]
     sc.render.engine = "BLENDER_WORKBENCH"
     sc.display.shading.light = "STUDIO"
     sc.display.shading.color_type = "OBJECT"
@@ -246,12 +248,12 @@ if len(A) > 2:      # 자세만: 여러 순간을 나란히 그린다
         a = bpy.data.actions[n]
         r.animation_data.action = a
         r.animation_data.action_slot = a.slots[0]
-        F = {"마법진": (8, 18, 28, 36, 46, 58, 76, 96, 114), "부양": (0, 30, 60, 90), "활공": (0, 20, 40, 60), "순간이동": (4, 8, 14, 20, 28, 34, 41, 52, 66)}[n]
+        F = [int(x) for x in A[4].split(",")] if len(A) > 4 else {"마법진": (8, 18, 28, 36, 46, 58, 76, 96, 114), "부양": (0, 30, 60, 90), "활공": (0, 20, 40, 60), "순간이동": (4, 8, 14, 20, 28, 34, 41, 52, 66), **PO.SHOTS}[n]
         for i, f in enumerate(F):
             sc.frame_set(f + 1)
-            for k, (px, py) in enumerate(((0.0, -8.0), (6.4, -4.8))):
-                cam.location = (px, py - 0.2, 1.15)
-                cam.rotation_euler = (Vector((0, -0.2, 1.15)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+            for k, (px, py) in enumerate(((0.0, -8.0), (6.4, -4.8), (-5.0, -6.0)) if len(A) > 3 else ((0.0, -8.0), (6.4, -4.8))):
+                cam.location = (AT[0] + px, AT[1] + py, AT[2])
+                cam.rotation_euler = (Vector(AT[:3]) - cam.location).to_track_quat("-Z", "Y").to_euler()
                 sc.render.filepath = f"{A[1]}/{n}_{k}_{i}.png"
                 bpy.ops.render.render(write_still=True)
     sys.exit()
@@ -265,6 +267,7 @@ mesh = lambda k: co(bpy.data.objects["화면용_" + k].data).astype(float)
 P = mesh("후드와망토")
 g = lambda *q: np.vstack([mesh(k) for k in q])
 cage = CS.Cage(P)
+PLAIN = CS.drape.Cloth
 
 
 def soft(X, sg):
@@ -274,21 +277,40 @@ def soft(X, sg):
 
 
 bc = CS.Bodyc(cage, [mesh(k) for k in ("튜닉", "흉갑", "벨트", "타일치마", "자락", "어깨갑옷")])
+if "hold" in c:
+    CS.drape.Cloth = PO.gripping(c, cage)
 X = soft(CS.simulate(cage, bc, c, lp), 1.6 if lp else 1.1)
+CS.drape.Cloth = PLAIN
 if lp:
     X = CS.hang(X, c["v"])
+elif c.get("seat"):
+    X = CS.hang(X, c["vh"])
 else:
     k = ss(0.10, 0.30, -c["z"])[:, None, None, None]
     X = CS.hang(X, c["v"]) * (1 - k) + X * k
 lg = CS.Legs(g("부츠", "정강이보호대"))
-X = soft(CS.clear(cage, X, D, lp, P, lg), 1.2)
-X = CS.clear(cage, X, D, lp, P, lg, 0.004)
+if c.get("seat"):      # 앉으면 천이 다리 밑에 깔린다. 다리에서 비키는 대신 좌판과 등받이 겉에 놓는다
+    for x in X:
+        q = x.reshape(-1, 3).copy()
+        CS.throne(q, np.ones(len(q), bool))
+        x[:] = q.reshape(x.shape)
+else:
+    X = soft(CS.clear(cage, X, D, lp, P, lg), 1.2)
+    X = CS.clear(cage, X, D, lp, P, lg, 0.004)
+if "hold" in c:      # 크게 휘둘린 자락 끝에 남는 뾰족한 자국을 편다
+    k = (sm(12, 20, np.arange(N)) * (1 - sm(62, 84, np.arange(N))))[:, None, None, None]
+    X = X * (1 - k) + CS.bl(CS.bl(X, 1, 0.9), 2, 0.9) * k
 X = soft(X, 0.7)
 print("INS 망토", X.shape, "아랫단 y", X[:, -1, :, 1].min().round(2), X[:, -1, :, 1].max().round(2), "아랫단 z", X[:, -1, :, 2].min().round(2), round(time.time() - t0, 1), flush=True)
 tube = SK.Tube(g(*SK.PARTS))
 Y = soft(SK.simulate(tube, c, lp), 1.2 if lp else 0.9)
-Y = SK.clear(tube, Y, D, lp, mesh("자락"), SK.Thighs(g("정강이보호대", "가죽바지")))
+Y = SK.clear(tube, Y, D, lp, mesh("자락"), SK.Thighs(g("정강이보호대", "가죽바지")), bool(c.get("seat")))
 print("INS 치마", Y.shape, round(time.time() - t0, 1), flush=True)
+if n in PO.CUT:      # 되풀이할 한 바퀴만 남긴다
+    i_, N, _ = PO.CUT[n]
+    X, Y = PO.close(n, X, Y)
+    D = D[i_ : i_ + N]
+    c = {**c, "D": D, "O": c["O"][i_ : i_ + N], "dist": c["dist"][:N], "ph": c["ph"][i_ : i_ + N], "v": c["v"][i_ : i_ + N], "w": c["w"][i_ : i_ + N]}
 lay = lambda z: np.where(z < 0.055, 0.009 + 0.046 * np.exp(np.minimum(z - 0.055, 0) / 0.046), z)
 out = {}
 low = {q.name[2:]: q for q in bpy.data.collections["웹"].objects}
@@ -298,6 +320,8 @@ id_ = np.where(Q[:, 2] < 1.545)[0]
 q = Q[id_]
 W = {k: w[id_] for k, w in CS.weights(o).items()}
 bd = cage.bind(q)
+if c.get("seat"):
+    bd = cage.thin(bd, q[:, 2])
 om = ss(1.545, 1.485, q[:, 2])[:, None]
 E = np.zeros((N, len(Q), 3), np.float32)
 for f, (d, x) in enumerate(zip(D, X)):
@@ -313,7 +337,9 @@ for m in SK.PARTS:
         E[f, id_] = d
     out[m] = E
 t = np.arange(N, dtype=float)
-if lp:
+if n in PO.LEN:
+    e = PO.ember(n, t)
+elif lp:
     e = 1.25 + 0.14 * np.sin(t / N * 2 * TAU)
 elif n == "마법진":
     e = np.array([1 + 0.4 * float(sm(6, 26, x)) + 1.9 * float(sm(CAST - 1, CAST + 1, x)) * math.exp(-max(x - CAST, 0) / 14.0) + 1.2 * float(sm(CAST, 70, x)) for x in t]) * (1 - 0.0) - np.array([1.6 * float(sm(98, 130, x)) for x in t])

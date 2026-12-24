@@ -2,7 +2,7 @@
 blender -b lite.blend -P step3_export.py -- 출력폴더 동작,동작,… [새동작.npz,…] [망토,치마 모양 수]   → character.glb, clips.json"""
 import bpy, sys, os, json, struct, time, numpy as np
 from mathutils import Matrix
-t0 = time.time(); A = sys.argv[sys.argv.index("--")+1:]; out = A[0]; CL = A[1].split(","); LOOP = {"서있기", "걷기", "뛰기", "앉아있기", "뒷걸음", "부양", "활공"}; EV = ("불씨", "기운", "충격", "베임", "폭발", "발사", "움켜쥠", "바닥이동"); sc = bpy.context.scene; r = bpy.data.objects["Armature"]; C = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1))); Cn = np.array(C)[:3, :3]
+t0 = time.time(); A = sys.argv[sys.argv.index("--")+1:]; out = A[0]; CL = A[1].split(","); LOOP = {"서있기", "걷기", "뛰기", "앉아있기", "뒷걸음", "부양", "활공", "턱괴기"}; EV = ("불씨", "기운", "충격", "베임", "폭발", "발사", "움켜쥠", "바닥이동"); sc = bpy.context.scene; r = bpy.data.objects["Armature"]; C = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1))); Cn = np.array(C)[:3, :3]
 low = {o.name[2:]: o for o in bpy.data.collections["웹"].objects}; BN = [b.name for b in r.data.bones]; par = [BN.index(b.parent.name) if b.parent else -1 for b in r.data.bones]; REST = np.array([np.array(C@b.matrix_local) for b in r.data.bones])
 fg = lambda c, n, k, t=np.float32: (lambda a: (c.foreach_get(n, a), a.reshape(-1, k) if k > 1 else a)[1])(np.empty(len(c)*k, t))
 # ── 동작 읽기

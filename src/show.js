@@ -80,7 +80,7 @@ const EYES = 0.5,
     [3.8, -24],
     [4.5, -31],
   ],
-  RISE = 5.6;
+  RISE = 6.9;
 
 /** 화면과 단추를 잇고, 화면을 바꾸는 쪽(views.js)이 부를 함수를 돌려준다 */
 export function setupShow(app) {
@@ -189,7 +189,7 @@ export function setupShow(app) {
     G.phase = 'intro';
     G.t = G.out = G.i = 0;
     G.rose = false;
-    Object.assign(S, { sit: { m: 'on', t: 0 }, sitW: 1, last: 'on', lastT: 0, head: 0 });
+    Object.assign(S, { sit: { m: 'on', t: 0 }, sitW: 1, last: 'on', lastT: 0, head: 0, chin: true, chinW: 1 });
     hero.position.copy(SEAT);
     motion.cut();
     Object.assign(stage, FULL, DARK, { front: 6, room: 1, eye: 0 });
@@ -197,7 +197,7 @@ export function setupShow(app) {
   }
   /** 불이 모두 꺼진 사이에 홀 가운데로 옮기고 첫 자리를 비춘다 */
   function hall() {
-    Object.assign(S, { sit: null, sitW: 0, att: null, attW: 0, head: 0, look: 0, nod: 0, rest: 1 });
+    Object.assign(S, { sit: null, sitW: 0, chin: false, chinW: 0, att: null, attW: 0, head: 0, look: 0, nod: 0, rest: 1 });
     hero.position.set(...HALL);
     motion.cut();
     app.dispel();
@@ -229,7 +229,7 @@ export function setupShow(app) {
     stage.body = 0.1 * smoothstep(t, 3, 4.4) + 0.45 * smoothstep(t, 4.5, 5.8) + 0.45 * smoothstep(t, 6, 8.2);
     if (t >= RISE && !G.rose) {
       G.rose = true;
-      Object.assign(S.sit, { m: 'up', t: 0 });
+      app.rise();
       app.sound()?.play('천', { delay: 0.6, gain: 0.9, rate: 0.9 });
     }
     if (G.rose && !S.sit && !G.out) {
@@ -255,7 +255,7 @@ export function setupShow(app) {
       return;
     }
     // 불이 켜지는 쪽으로 낮게 미끄러져 들어가 계단 앞에서 올려다본다
-    const k = smoothstep(t, CUT - 0.9, 9.3),
+    const k = smoothstep(t, CUT - 0.9, 9.9),
       up = smoothstep(t, RISE + 0.4, RISE + 3);
     now.fov = lerp(33, 32, k);
     now.box = lerp(1.3, 0.62, k);
@@ -279,11 +279,9 @@ export function setupShow(app) {
       app.attack('마법진');
       G.wait = 2.6;
     }
-    if (to.name === '망토' && G.wait <= 0) {
-      app.gust(hero.position, 0.7);
-      S.sway.bv += 0.16;
-      S.sway.av += 0.4;
-      G.wait = 5.5;
+    if (to.name === '망토' && !S.att && G.wait <= 0) {
+      app.attack('망토젖히기');
+      G.wait = 5;
     }
   }
   function aim(dt) {

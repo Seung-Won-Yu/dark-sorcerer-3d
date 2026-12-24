@@ -131,19 +131,19 @@ export function makeCensers(count) {
     s.vertexShader = s.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nattribute float aGlow; varying float vGlow; uniform float uTime; uniform vec4 uGust;',
+        '#include <common>\nattribute float aGlow; varying float vGlow; uniform vec2 uDawn; uniform float uTime; uniform vec4 uGust;',
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         { vec4 o = instanceMatrix*vec4(0., 0., 0., 1.); float q = o.z*1.3+o.x, d = distance(o.xz, uGust.xy), g = uGust.z*smoothstep(0., .4, uGust.w-d*.09)*exp(-d*.05-uGust.w*.28);
-          float a = .055*sin(uTime*1.05+q)+g*.16*sin((uGust.w-d*.09)*1.08), b = .045*sin(uTime*1.05*.97+q*2.1+1.); transformed.x += -a*transformed.y; transformed.z += -b*transformed.y; transformed.y += (a*a+b*b)*-transformed.y*.5; vGlow = aGlow; }`,
+          float a = .055*sin(uTime*1.05+q)+g*.16*sin((uGust.w-d*.09)*1.08), b = .045*sin(uTime*1.05*.97+q*2.1+1.); transformed.x += -a*transformed.y; transformed.z += -b*transformed.y; transformed.y += (a*a+b*b)*-transformed.y*.5; vGlow = aGlow*smoothstep(uDawn.x-3., uDawn.x+3., o.z); }`,
       );
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying float vGlow; uniform float uTime; ${WITCH}`)
       .replace(
         '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += witch(vec3(1., .22, .02))*vGlow*(1.5+.35*sin(uTime*2.7)+.2*sin(uTime*7.1));',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += witch(vec3(1., .22, .02))*vGlow*uDawn.y*(1.5+.35*sin(uTime*2.7)+.2*sin(uTime*7.1));',
       );
   };
   const mesh = new THREE.InstancedMesh(g, m, count);

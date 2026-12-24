@@ -1,6 +1,7 @@
-// 조작 말고 두 화면: 동작 하나하나를 돌려 보는 '동작 보기', 모델을 뜯어 보는 '모델링 보기'
+// 화면을 바꾸는 일(주소의 # 포함)과 두 화면: 동작 하나하나를 돌려 보는 '동작 보기', 모델을 뜯어 보는 '모델링 보기'
 import * as THREE from 'three';
 import { partU } from './skin.js';
+import { setupShow } from './show.js';
 
 const $ = (id) => document.getElementById(id),
   { clamp, damp } = THREE.MathUtils,
@@ -655,16 +656,27 @@ export function setupViews(app) {
   });
 
   // ───────── 화면 바꾸기
-  function open(name) {
+  const show = setupShow(app);
+  function open(name, withIntro = false) {
     if (name === view.name && view.started) return;
     view.started = true;
     const from = view.name;
+    view.pre = view.aim = null;
+    const smooth = from === 'show' && name === 'play' && show.leave();
+    if (from === 'show' && !smooth) show.close();
     view.name = name;
     document.body.dataset.view = name;
+    if (name !== 'show') delete document.body.dataset.show; // 처음부터 다른 화면으로 들어온 때에도 머리줄이 보이게
     document
       .querySelectorAll('[data-view-to]')
       .forEach((b) => b.setAttribute('aria-current', b.dataset.viewTo === name ? 'page' : 'false'));
     input.keys.clear();
+    if (smooth) {
+      view.key = view.shift = null;
+      view.fov = 38;
+      view.near = 1.4;
+      return;
+    }
     S.att?.voice.forEach((v) => v?.stop());
     Object.assign(S, {
       att: null,
@@ -682,16 +694,20 @@ export function setupViews(app) {
       gone: 0,
       mgHold: 0,
       look: 0,
+      nod: 0,
       rest: 0,
     });
     app.dispel();
+    show.reset();
+    app.setStage();
     path.visible = false;
     studio(name === 'model');
     motion.cut();
     motion.key = null;
     view.key = view.tick = null;
-    view.near = 1.15;
-    view.shift = name === 'play' ? null : (w) => (w > 760 ? [-132, 40] : [0, name === 'model' ? 96 : 84]);
+    view.near = name === 'play' ? 1.4 : 1.15;
+    view.fov = name === 'play' ? 38 : 46;
+    view.shift = name === 'play' || name === 'show' ? null : (w) => (w > 760 ? [-132, 40] : [0, name === 'model' ? 96 : 84]);
     cam.free = 0;
     if (name === 'motion') {
       view.tick = motionTick;
@@ -709,12 +725,12 @@ export function setupViews(app) {
       P.only = -1;
       paintModel();
       history.replaceState(null, '', '#model');
-    } else if (from !== 'play') {
+    } else if (name === 'show') show.open(withIntro);
+    else {
       hero.position.set(0, 0, -11);
       S.head = 0;
-      Object.assign(cam, { yaw: 0.42, dy: 0.42, pitch: -0.085, dp: -0.085, dist: 3.55, dd: 3.55 });
+      Object.assign(cam, { yaw: 0.42, dy: 0.42, pitch: -0.12, dp: -0.12, dist: 4.3, dd: 4.3, shake: 0, bob: 0 });
       cam.at.set(0, 1.12, -11);
-      history.replaceState(null, '', location.pathname + location.search);
     }
     app.resize();
   }
@@ -731,7 +747,7 @@ export function setupViews(app) {
     e.preventDefault();
   }
   // 마우스로 누른 단추에 초점이 남으면 Space가 그 단추를 다시 누르게 된다
-  for (const p of document.querySelectorAll('.panel, .deck, .bar'))
+  for (const p of document.querySelectorAll('.panel, .deck, .bar, .show'))
     p.addEventListener('click', (e) => e.detail > 0 && document.activeElement?.blur());
   document.querySelectorAll('[data-view-to]').forEach((b) =>
     b.addEventListener('click', (e) => {
@@ -742,7 +758,7 @@ export function setupViews(app) {
     }),
   );
   /** 주소의 # 뒤를 보고 화면을 연다. 뒤로 가기와 공유한 주소가 여기로 온다 */
-  const route = () => {
+  const route = (first) => {
     let h = '';
     try {
       h = decodeURIComponent(location.hash.slice(1));
@@ -752,9 +768,9 @@ export function setupViews(app) {
     const [name, clip] = h.split('=');
     if (name === 'motion' && clip in clips) M.n = clip;
     if (name === 'motion' && view.name === 'motion' && clip in clips) pick(clip);
-    else open(['motion', 'model'].includes(name) ? name : 'play');
+    else open(['play', 'motion', 'model'].includes(name) ? name : 'show', first === true && name !== 'show'); // 등장 장면은 처음 들어올 때만
   };
   addEventListener('popstate', route);
-  route();
-  return { open, pick, M, P };
+  route(true);
+  return { open, pick, M, P, show };
 }

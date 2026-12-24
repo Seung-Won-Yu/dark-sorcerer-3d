@@ -31,7 +31,7 @@ export class Sparks {
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
         uniforms: { px: { value: 0.001 }, ...magicU },
-        vertexShader: `attribute vec3 p, v; attribute vec2 i; uniform float px; varying vec2 u; varying vec2 k; void main(){ k = i; u = position.xy; if(i.x <= 0.){ gl_Position = vec4(2., 2., 2., 1.); return; } vec4 a = modelViewMatrix*vec4(p, 1.), b = modelViewMatrix*vec4(p-v*.024, 1.); vec2 d = a.xy/-a.z-b.xy/-b.z; float l = length(d); d = l > 1e-5 ? d/l : vec2(0., 1.); float w = max(.0058, -a.z*px*1.1); vec4 q = mix(b, a, position.y); q.xy += vec2(-d.y, d.x)*position.x*w+d*(position.y*2.-1.)*w; gl_Position = projectionMatrix*q; }`,
+        vertexShader: `attribute vec3 p, v; attribute vec2 i; uniform float px; uniform vec2 uDawn; varying vec2 u; varying vec2 k; void main(){ k = i; k.x *= min(1., uDawn.y*3.)*smoothstep(uDawn.x-3., uDawn.x+3., p.z); u = position.xy; if(k.x <= .001){ gl_Position = vec4(2., 2., 2., 1.); return; } vec4 a = modelViewMatrix*vec4(p, 1.), b = modelViewMatrix*vec4(p-v*.024, 1.); k.x *= smoothstep(.3, 1.1, -a.z); vec2 d = a.xy/-a.z-b.xy/-b.z; float l = length(d); d = l > 1e-5 ? d/l : vec2(0., 1.); float w = max(.0058, -a.z*px*1.1); vec4 q = mix(b, a, position.y); q.xy += vec2(-d.y, d.x)*position.x*w+d*(position.y*2.-1.)*w; gl_Position = projectionMatrix*q; }`,
         fragmentShader: `${WITCH} varying vec2 u, k; void main(){ float e = exp(-u.x*u.x*3.2)*smoothstep(0., .5, u.y)*(1.-smoothstep(.86, 1., u.y)*.5); vec3 f = mix(vec3(1., .16, .02), vec3(1., .37, .085), k.x), c = k.y > 1.5 ? witchBy(f, 1.) : k.y > .5 ? mix(vec3(.08, .30, 1.), vec3(.40, .70, 1.), k.x) : witch(f); gl_FragColor = vec4(c*e*k.x*1.75, 1.); }`,
       }),
     ));
@@ -422,7 +422,7 @@ export class Mist {
           'attribute float h; uniform vec3 uHero; varying vec3 w; varying float k; void main(){ k = h; w = vec3(position.x+uHero.x*.0, h, position.z+uHero.z); gl_Position = projectionMatrix*viewMatrix*vec4(w, 1.); }',
         fragmentShader: `${WITCH} uniform sampler2D uTx; uniform float uT; uniform vec3 uHero, uWake, uFire[4]; varying vec3 w; varying float k;
       void main(){ vec2 d = w.xz-uHero.xz, b = w.xz-uWake.xz; float r = length(d), near = exp(-r*r*1.3), wake = exp(-dot(b, b)*.9); vec2 q = w.xz+vec2(-d.y, d.x)*near*1.2+normalize(b+1e-4)*wake*.5; float a = texture2D(uTx, q*.075+vec2(uT*.011, uT*.006)+k*3.1).g*.62+texture2D(uTx, q*.21-vec2(uT*.017, -uT*.012)+k*7.).g*.38; a = smoothstep(.36, .86, a);
-        a *= (1.-.80*exp(-r*r*3.2))*(1.-.45*wake)*smoothstep(12.5, 5., r)*smoothstep(.5, 2.2, distance(w, cameraPosition))*mix(1., .55, k*3.); vec3 c = vec3(.030, .041, .054); for(int i = 0; i < 4; i++){ vec2 f = w.xz-uFire[i].xz; c += witch(vec3(.17, .055, .013))*exp(-dot(f, f)*.55); } c += vec3(.004, .085, .026)*uMg*exp(-r*r*.16); gl_FragColor = vec4(c, a*.42); }`,
+        a *= (1.-.80*exp(-r*r*3.2))*(1.-.45*wake)*smoothstep(12.5, 5., r)*smoothstep(.5, 2.2, distance(w, cameraPosition))*mix(1., .55, k*3.); vec3 c = vec3(.030, .041, .054); for(int i = 0; i < 4; i++){ vec2 f = w.xz-uFire[i].xz; c += witch(vec3(.17, .055, .013))*exp(-dot(f, f)*.55); } c += vec3(.004, .085, .026)*uMg*exp(-r*r*.16); gl_FragColor = vec4(c*dawn(w.z), a*.42); }`,
       }),
     ));
     m.frustumCulled = false;

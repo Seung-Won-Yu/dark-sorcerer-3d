@@ -135,7 +135,7 @@ composer.addPass(bloom);
 composer.addPass(new OutputPass());
 composer.addPass(film);
 let ratio = Math.min(devicePixelRatio, 1.5);
-function resize() {
+function resize(snap = true) {
   const w = innerWidth,
     h = innerHeight;
   renderer.setPixelRatio(ratio);
@@ -143,12 +143,29 @@ function resize() {
   composer.setPixelRatio(ratio);
   composer.setSize(w, h);
   camera.aspect = w / h;
-  camera.fov = w < h ? 58 : 46;
-  const o = view.shift?.(w, h) ?? (w > h * 1.1 ? [w * 0.045, 0] : [0, h * 0.05]); // 단추와 목록이 가리지 않는 자리로 인물을 옮긴다
-  camera.setViewOffset(w, h, ...o, w, h);
+  if (snap) lensTo(0);
+  else lens();
+}
+addEventListener('resize', () => resize());
+/** 화각과 인물이 놓일 자리. 값을 안 주면 지금 값을 다시 적는다 */
+const L_ = { fov: 38, x: 0, y: 0 };
+function lens(fov = L_.fov, x = L_.x, y = L_.y) {
+  Object.assign(L_, { fov, x, y });
+  camera.fov = fov;
+  camera.setViewOffset(innerWidth, innerHeight, x, y, innerWidth, innerHeight);
   camera.updateProjectionMatrix();
 }
-addEventListener('resize', resize);
+/** 화면마다 정해 둔 화각으로 dt초만큼 다가간다. 0이면 바로 맞춘다 */
+function lensTo(dt) {
+  const w = innerWidth,
+    h = innerHeight,
+    fov = w < h ? view.fov * 1.26 : view.fov,
+    [x, y] = view.shift?.(w, h) ?? (w > h * 1.1 ? [w * 0.045, 0] : [0, h * 0.05]), // 단추와 목록이 가리지 않는 자리로 인물을 옮긴다
+    far = Math.abs(L_.fov - fov) + Math.abs(L_.x - x) + Math.abs(L_.y - y);
+  if (dt && !far) return;
+  const k = dt && far > 0.05 ? 1 - Math.exp(-3.5 * dt) : 1;
+  lens(lerp(L_.fov, fov, k), lerp(L_.x, x, k), lerp(L_.y, y, k));
+}
 
 // ───────── 빛: 인물을 비추는 빛은 카메라를 따라 돌아 어느 쪽에서 봐도 윤곽이 산다
 const rig = new THREE.Group();
@@ -252,7 +269,7 @@ function floorMaterial(T) {
       .replace(
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
-      { float d = distance(vWp.xz, uHero.xz), k = mix(.30, 1., heroShade)*(1.-.5*exp(-d*d*5.)); reflectedLight.indirectDiffuse = witch(reflectedLight.indirectDiffuse)*k; reflectedLight.directDiffuse *= k; reflectedLight.directSpecular *= mix(.5, 1., heroShade); reflectedLight.indirectSpecular *= mix(.4, 1., heroShade); }`,
+      { float d = distance(vWp.xz, uHero.xz), k = mix(.30, 1., heroShade)*(1.-.5*exp(-d*d*5.)); reflectedLight.indirectDiffuse = witch(reflectedLight.indirectDiffuse)*k*dawn(vWp.z); reflectedLight.directDiffuse *= k; reflectedLight.directSpecular *= mix(.5, 1., heroShade); reflectedLight.indirectSpecular *= mix(.4, 1., heroShade); }`,
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -310,7 +327,7 @@ const flameMat = new THREE.ShaderMaterial({
   transparent: true,
   depthWrite: false,
   blending: THREE.AdditiveBlending,
-  vertexShader: `uniform float uMg; varying vec2 vUv; varying float vS; varying float vF; void main(){ vUv = uv; vec4 c = modelMatrix*instanceMatrix*vec4(0., 0., 0., 1.); vS = c.z*1.7+c.x; vec3 r = normalize(cross(vec3(0., 1., 0.), cameraPosition-c.xyz)); vec4 w = vec4(c.xyz+r*position.x*(.95+.25*uMg)+vec3(0., position.y*(1.15+.75*uMg), 0.), 1.); vF = exp(-pow(distance(w.xyz, cameraPosition)*.045, 2.)); gl_Position = projectionMatrix*viewMatrix*w; }`,
+  vertexShader: `uniform float uMg; uniform vec2 uDawn; varying vec2 vUv; varying float vS; varying float vF; void main(){ vUv = uv; vec4 c = modelMatrix*instanceMatrix*vec4(0., 0., 0., 1.); float on = smoothstep(uDawn.x-1.5, uDawn.x+1.5, c.z); vS = c.z*1.7+c.x; vec3 r = normalize(cross(vec3(0., 1., 0.), cameraPosition-c.xyz)); vec4 w = vec4(c.xyz+r*position.x*(.95+.25*uMg)+vec3(0., position.y*(1.15+.75*uMg)*on*(1.+.9*on*(1.-on)), 0.), 1.); vF = on*uDawn.y*exp(-pow(distance(w.xyz, cameraPosition)*.045, 2.)); gl_Position = projectionMatrix*viewMatrix*w; }`,
   fragmentShader: `${WITCH} uniform float uT; varying vec2 vUv; varying float vS, vF; float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1)))*43758.5453); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1, 0)), f.x), mix(h(i+vec2(0, 1)), h(i+vec2(1, 1)), f.x), f.y); } float fb(vec2 p){ return n(p)*.55+n(p*2.1+3.)*.28+n(p*4.3+7.)*.17; }
   void main(){ vec2 p = vec2((vUv.x-.5)*2., vUv.y); float t = uT*1.6+vS; p.x += (fb(vec2(p.x*1.5+vS, p.y*2.4-t*1.7))-.5)*.85*p.y; float w = mix(.72, .05, pow(p.y, .75)), b = 1.-smoothstep(w*.25, w, abs(p.x)), e = fb(vec2(p.x*3.4+vS*2., p.y*2.6-t*2.6)), k = b*smoothstep(p.y*1.0-.04, p.y*1.0+.30, e+.16*b)*smoothstep(0., .1, p.y); float e2 = fb(vec2(p.x*7.+vS, p.y*5.2-t*4.2)); vec3 c = mix(vec3(.95, .075, .006), vec3(1., .33, .05), smoothstep(.30, 1., k*(.55+.9*e2))); gl_FragColor = vec4(witch(c)*k*k*(.45+1.5*e2)*(2.1+.9*uMg)*vF, 1.); }`,
 });
@@ -358,7 +375,7 @@ scene.add(trail);
 
 // ───────── 조작
 /** 지금 화면. tick이 있으면 조작 대신 그 화면이 매 프레임을 맡는다(views.js) */
-const view = { name: 'play', tick: null, near: 1.15, key: null };
+const view = { name: 'play', tick: null, near: 1.4, key: null, fov: 38 };
 const input = { keys: new Set(), joy: null, run: false, drag: 0 },
   MAP = {
     ArrowUp: 'u',
@@ -487,11 +504,11 @@ const lessMotion = matchMedia('(prefers-reduced-motion: reduce)'); // 움직임 
 const cam = {
     occ: 1,
     yaw: 0.42,
-    pitch: -0.085,
-    dist: 3.55,
+    pitch: -0.12,
+    dist: 4.3,
     dy: 0.42,
-    dp: -0.085,
-    dd: 3.55,
+    dp: -0.12,
+    dd: 4.3,
     bob: 0,
     bobV: 0,
     at: V3(0, 1.2, 0),
@@ -554,6 +571,7 @@ const S = {
   att: null,
   attW: 0,
   look: 0,
+  nod: 0,
   rest: 0,
   alive: 0,
   tn: null,
@@ -1149,6 +1167,8 @@ function pushOut(P, R, list) {
 }
 function tick(dt) {
   if (view.tick) return view.tick(dt);
+  view.pre?.(dt);
+  if (view.name === 'play') lensTo(dt);
   S.t += dt;
   const K = input.keys,
     J = input.joy;
@@ -1215,8 +1235,8 @@ function tick(dt) {
       S.turn = 0;
       if (!cam.free) {
         cam.dy = cam.yaw - wrap(cam.yaw - 0.42);
-        cam.dp = -0.06;
-        cam.dd = 3.7;
+        cam.dp = -0.09;
+        cam.dd = 4.5;
       }
       sound?.play('앉음', { delay: 1.75 });
       sound?.play('천', { delay: 0.5, gain: 0.8 });
@@ -1428,6 +1448,28 @@ function tick(dt) {
   }
   finish(dt, { want, busy, bk, still, Q, diff, wm, bw, us, g, aw, tw, sw_, air, ix, iy });
 }
+/** 마우스가 가리키는 곳. 가만히 서 있으면 고개가 한 박자 늦게 그쪽을 내려다본다 */
+const mouse = { x: 0, y: 0, at: -1e9 },
+  eyeTo = V3();
+addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse' || ptr.size) return;
+  mouse.x = (e.clientX / innerWidth) * 2 - 1;
+  mouse.y = 1 - (e.clientY / innerHeight) * 2;
+  mouse.at = performance.now();
+});
+/** 머리에서 마우스 쪽 방향을 eyeTo에 적는다. 앞에서 볼 때는 카메라 언저리를, 뒤에서 볼 때는 그 너머를 본다 */
+function watching() {
+  if (view.name === 'motion' || performance.now() - mouse.at > 6000) return false;
+  const e = camera.matrixWorld.elements,
+    front = Math.cos(Math.atan2(camera.position.x - hero.position.x, camera.position.z - hero.position.z) - S.head) > -0.17;
+  eyeTo.copy(camera.position).sub(hero.position);
+  if (!front) eyeTo.set(-e[8], 0, -e[10]).multiplyScalar(3).setY(1.6);
+  const r = 0.42 * Math.hypot(eyeTo.x, eyeTo.z);
+  eyeTo.x += e[0] * mouse.x * r * 1.5;
+  eyeTo.z += e[2] * mouse.x * r * 1.5;
+  eyeTo.y += mouse.y * r * 0.7 - 1.7;
+  return true;
+}
 /** 자세가 정해진 뒤의 일: 고개·망토·발·불빛·효과·카메라. 세 화면(조작·동작·모델링)이 함께 쓴다. cdt는 카메라에만 쓰는 실제 시간 */
 function finish(dt, { want, busy, bk, still, Q, diff, wm, bw, us, g, aw, tw, sw_, air, ix, iy }, cdt = dt) {
   // 도는 쪽으로 기울고, 고개가 먼저 간다
@@ -1444,7 +1486,20 @@ function finish(dt, { want, busy, bk, still, Q, diff, wm, bw, us, g, aw, tw, sw_
           : Math.abs(g_) < 1.75
             ? clamp(g_, -lim, lim)
             : Math.sign(g_) * lim * smoothstep(c, 3.5, 4.5) * (1 - smoothstep(c, 6.6, 7.6));
-    S.look = damp(S.look, busy ? 0 : S.rest ? gaze : clamp(diff * 0.55, -0.42, 0.42), S.rest ? 2.1 : 6, dt);
+    const watch = !busy && S.rest > 0.8 && watching();
+    S.look = damp(
+      S.look,
+      busy
+        ? 0
+        : watch
+          ? clamp(wrap(Math.atan2(eyeTo.x, eyeTo.z) - S.head), -lim, lim)
+          : S.rest
+            ? gaze
+            : clamp(diff * 0.55, -0.42, 0.42),
+      S.rest ? 2.1 : 6,
+      dt,
+    );
+    S.nod = damp(S.nod, watch ? clamp(-eyeTo.y / Math.hypot(eyeTo.x, eyeTo.z), -0.1, 0.24) : 0, 1.8, dt);
   }
   hero.rotation.set(0, S.head, 0);
   hero.rotateX(S.pitch);
@@ -1454,7 +1509,7 @@ function finish(dt, { want, busy, bk, still, Q, diff, wm, bw, us, g, aw, tw, sw_
     ['Neck', 0.4],
     ['Head', 0.6],
   ])
-    bones[b].quaternion.multiply(q1.setFromAxisAngle(v2.set(0, 1, 0), S.look * k));
+    bones[b].quaternion.multiply(q1.setFromAxisAngle(v2.set(0, 1, 0), S.look * k)).multiply(q1.setFromAxisAngle(AX.x, S.nod * k));
   // 망토: 방향을 틀거나 멈추면 늦게 따라온다
   const sw = S.sway,
     spr = (x, v, to, k, c) => {
@@ -1497,11 +1552,12 @@ function finish(dt, { want, busy, bk, still, Q, diff, wm, bw, us, g, aw, tw, sw_
   torch.intensity = 1.05 * eb * eb * (1 - S.gone) * (1 + 0.5 * S.mg) * (0.94 + 0.06 * Math.sin(S.t * 13) * Math.sin(S.t * 7.3));
   {
     const k = 1 + 0.1 * Math.sin(S.t * 5.1) * Math.sin(S.t * 3.3) + 0.7 * aw;
-    glow.eye.emissiveIntensity = lerp(1.5, 2.6, smoothstep(cam.dist0, 1.6, 3.6)) * k;
-    skinU.uEye.value = k;
+    glow.eye.emissiveIntensity = lerp(1.5, 2.6, smoothstep(cam.dist0, 1.6, 3.6)) * k * stage.eye;
+    skinU.uEye.value = k * stage.eye;
     mouthAt();
     v1.set(0, 1.752, 0.325).applyMatrix4(mouth);
     v2.set(0, 1.6, 0.62).applyMatrix4(mouth).sub(v1).normalize();
+    breath.mesh.visible = stage.body > 0.15; // 어둠 속에서 입김만 뜨지 않게
     breath.step(dt, v1, v2, S.v > 2 ? 1.5 : aw > 0.3 ? 2 : 3.9, S.v < 2.2);
   }
   if (S.att) {
@@ -1523,7 +1579,7 @@ function finish(dt, { want, busy, bk, still, Q, diff, wm, bw, us, g, aw, tw, sw_
   sky.q = sky.q.filter(([at, p]) => at > S.t || ((sky.p = Math.max(sky.p, p)), false));
   sky.p *= Math.exp(-7 * dt);
   const lit = 1 + sky.p * 2.2;
-  panes.forEach(([m, k]) => m.color.setScalar(k * lit));
+  panes.forEach(([m, k]) => m.color.setScalar(k * lit * stage.win));
   moon.intensity = 6.4 * (1 + sky.p * 0.9);
   dust.step(dt);
   mist.step(dt, S.t, hero.position);
@@ -1542,8 +1598,8 @@ function finish(dt, { want, busy, bk, still, Q, diff, wm, bw, us, g, aw, tw, sw_
     ta[i * 2 + 1] = a;
   }
   tg.attributes.position.needsUpdate = tg.attributes.a.needsUpdate = true;
-  aimCamera(cdt, { want, busy, bk, Q, us, sw_, ix, iy });
-  lights();
+  (view.aim || aimCamera)(cdt, { want, busy, bk, Q, us, sw_, ix, iy });
+  lights(cdt);
 }
 function aimCamera(dt, { want, busy, bk, Q, us, sw_, ix, iy }) {
   // 카메라: 걷는 동안 천천히 등 뒤로 돌아온다
@@ -1558,14 +1614,14 @@ function aimCamera(dt, { want, busy, bk, Q, us, sw_, ix, iy }) {
   }
   if (bk && !cam.free && !ptr.size && Math.cos(S.head + Math.PI - cam.dy) > 0)
     cam.dy += Math.sin(wrap(S.head + Math.PI - cam.dy)) * 0.9 * dt;
-  cam.dp = want && !cam.free && !ptr.size ? damp(cam.dp, -0.065, 0.8, dt) : cam.dp;
+  cam.dp = want && !cam.free && !ptr.size ? damp(cam.dp, -0.1, 0.8, dt) : cam.dp;
   const dy = wrap(cam.dy - cam.yaw);
   cam.yaw += dy * (1 - Math.exp(-14 * dt));
   cam.pitch = damp(cam.pitch, cam.dp, 12, dt);
   cam.dist = damp(cam.dist, cam.dd * (1 + 0.2 * us), 5, dt);
   cam.shake = Math.max(0, cam.shake - dt * 2.4);
   v1.copy(hero.position);
-  v1.y += lerp(1.66, 1.13, smoothstep(cam.dist, 1.2, 3.4)) + cam.bob + 0.12 * sw_;
+  v1.y += lerp(1.66, 1.13, smoothstep(cam.dist, 1.45, 4.1)) + cam.bob + 0.12 * sw_;
   v1.z -= 0.3 * sw_;
   cam.at.lerp(v1, 1 - Math.exp(-9 * dt));
   const cp = Math.cos(cam.pitch),
@@ -1631,9 +1687,24 @@ function aimCamera(dt, { want, busy, bk, Q, us, sw_, ix, iy }) {
   camera.position.y += Math.sin(S.t * 93 + 1) * sh;
   camera.lookAt(cam.at);
 }
-function lights() {
+/** 무대 불: 방(front까지 켜짐), 창밖 달빛, 인물, 눈빛의 밝기. 전시 화면만 바꾸고, 나가면 천천히 1로 돌아온다 */
+const stage = { front: -1e3, room: 1, win: 1, body: 1, eye: 1, turn: 0, key: 1, moon: 1, fire: 1 };
+function setStage() {
+  magicU.uDawn.value.set(stage.front, stage.room);
+  scene.environmentIntensity = 1.3 * stage.body;
+  scene.fog.color.setRGB(...FOG).multiplyScalar(stage.win);
+  if (view.name !== 'model') scene.background.copy(scene.fog.color);
+}
+function lights(dt) {
+  if (view.name !== 'show')
+    for (const k of ['room', 'win', 'body', 'eye', 'key', 'moon', 'fire', 'turn']) {
+      const to = k === 'turn' ? 0 : 1;
+      stage[k] = Math.abs(stage[k] - to) < 0.004 ? to : damp(stage[k], to, 3.2, dt);
+    }
+  setStage();
+  const lit = (z) => stage.room * smoothstep(z, stage.front - 3, stage.front + 3);
   rig.position.copy(hero.position);
-  rig.rotation.y = cam.yaw;
+  rig.rotation.y = cam.yaw + stage.turn;
   {
     const f = smoothstep(Math.cos(cam.yaw - S.head), -0.55, 0.55);
     key.intensity = lerp(1.7, 1.9, f);
@@ -1641,6 +1712,11 @@ function lights() {
     fireRim.intensity = lerp(3.4, 2.4, f);
     moon.position.x = lerp(3.9, 3.0, f);
     moon.intensity *= lerp(1.45, 1, f);
+    key.intensity *= stage.key;
+    moon.intensity *= stage.moon;
+    fireRim.intensity *= stage.fire;
+    for (const l of [key, low, fireRim, moon, ember, torch]) l.intensity *= stage.body;
+    glow.ember.emissiveIntensity *= stage.body;
   }
   const z0 = hero.position.z,
     near = (x, off) => {
@@ -1652,11 +1728,12 @@ function lights() {
     };
   [...near(-3.35, -2.5), ...near(3.35, -7.5)].forEach(([x, z], i) => {
     braziers[i].position.set(x, 1.62, z);
-    braziers[i].intensity = (z < TZ - 10 ? 0 : 10.5) * (0.92 + 0.08 * Math.sin(S.t * 9 + z) + 0.06 * Math.sin(S.t * 23 + z * 2));
+    braziers[i].intensity =
+      (z < TZ - 10 ? 0 : 10.5 * lit(z)) * (0.92 + 0.08 * Math.sin(S.t * 9 + z) + 0.06 * Math.sin(S.t * 23 + z * 2));
   });
   flameU.uT.value = S.t;
   film.uniforms.uT.value = S.t;
-  throneLight.intensity = 9 * (0.92 + 0.08 * Math.sin(S.t * 8.3) + 0.06 * Math.sin(S.t * 21));
+  throneLight.intensity = 9 * lit(TZ - 5.3) * (0.92 + 0.08 * Math.sin(S.t * 8.3) + 0.06 * Math.sin(S.t * 21));
   placeBays(z0);
   $('seat').classList.toggle('off', !nearSeat());
   $('seat').firstChild.data = S.sit && S.sit.m === 'on' ? '일어서기 ' : '왕좌 앉기 ';
@@ -1964,7 +2041,7 @@ async function load() {
       s.fragmentShader = s.fragmentShader.replace('#include <common>', NOISE).replace(
         '#include <map_fragment>',
         `{ vec4 t = texture2D(map, vMapUv); vec2 g = vMapUv*900.; float n = wn(g)*.5+wn(g*2.3)*.3+wn(g*5.1)*.2; vec3 c = pow(t.rgb, vec3(3.5))*4.*${gain.toFixed(2)}*(.72+.56*n)+vec3(.0050, .0078, .0110)*${amb.toFixed(2)}*(.45+1.1*n);
-    ${floorLevel ? 'if(vWq.y < .8 && uHero.y > .01){ vec2 d = vWq.xz-uHero.xz; c *= 1.-.62*exp(-dot(d, d)*4.5); }' : ''} diffuseColor = vec4(witch(c), t.a); }`,
+    ${floorLevel ? 'if(vWq.y < .8 && uHero.y > .01){ vec2 d = vWq.xz-uHero.xz; c *= 1.-.62*exp(-dot(d, d)*4.5); }' : ''} diffuseColor = vec4(witch(c)*dawn(vWq.z), t.a); }`,
       );
     };
     return m;
@@ -2065,10 +2142,18 @@ async function load() {
   renderer.setRenderTarget(null);
   await compiled;
   draw();
-  setupViews({
+  views = setupViews({
     ...{ S, cam, view, ptr, input, hero, bones, motion, clips, scene, camera, renderer, rig, sk, capeU, lessMotion },
-    ...{ begin, dur, finish, put, thud, slope, resize, dispel },
-    ...{ contact, parts: H.parts, rule: RULE, SEAT, SPEED: { 걷기: WALK.v, 뛰기: RUN.v, 뒷걸음: -BACK.v, 활공: FLY.v } },
+    ...{ begin, dur, finish, put, thud, slope, resize, dispel, attack, gust, lens, mouse },
+    ...{
+      stage,
+      setStage,
+      contact,
+      parts: H.parts,
+      rule: RULE,
+      SEAT,
+      SPEED: { 걷기: WALK.v, 뛰기: RUN.v, 뒷걸음: -BACK.v, 활공: FLY.v },
+    },
     sound: () => sound,
     tipAt: () => tip.copy(tipL).applyMatrix4(bones['HandR'].matrixWorld),
     keep: [hero, rig, blast, ember, torch, torch.target, throneLight, ...braziers],
@@ -2106,7 +2191,7 @@ function quality(raw) {
       Q_.up = false;
       Q_.slow = 0;
       ratio = Math.max(0.75, ratio * 0.84);
-      resize();
+      resize(false);
     }
   } else {
     Q_.slow = 0;
@@ -2114,7 +2199,7 @@ function quality(raw) {
       Q_.good = 0;
       Q_.up = true;
       ratio = Math.min(MAXR, ratio / 0.84);
-      resize();
+      resize(false);
     }
   }
 }
@@ -2127,8 +2212,10 @@ function frame(now) {
   draw(dt);
   quality(raw);
 }
+let views;
 window.demo = {
   THREE,
+  views: () => views,
   contact,
   sound: () => sound,
   zone,

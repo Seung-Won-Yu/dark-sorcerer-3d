@@ -6,7 +6,7 @@
     <title>암흑의 마법사 — Dark Sorcerer 3D</title>
     <meta
       name="description"
-      content="초록 망토를 두른 갑옷 마법사를 브라우저에서 직접 움직여 보세요. 동작 22가지와 모델링을 하나씩 뜯어 볼 수 있습니다."
+      content="불 꺼진 성의 왕좌에서 일어서는 갑옷 마법사. 부위마다 가까이 보고, 동작 22가지로 직접 움직여 보세요."
     />
     <meta name="theme-color" content="#07090b" />
     <meta property="og:type" content="website" />
@@ -25,7 +25,7 @@
       { "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/jsm/" } }
     </script>
   </head>
-  <body data-view="play">
+  <body data-view="show" data-show="intro">
     <canvas
       id="c"
       role="img"
@@ -34,16 +34,33 @@
     <header class="bar">
       <h1>암흑의 마법사 <span lang="en" translate="no">Dark Sorcerer</span></h1>
       <nav aria-label="화면 고르기">
-        <a href="#play" data-view-to="play" aria-current="page">조작하기</a>
+        <a href="#show" data-view-to="show" aria-current="page">전시 보기</a>
+        <a href="#play" data-view-to="play">조작하기</a>
         <a href="#motion" data-view-to="motion">동작 보기</a>
         <a href="#model" data-view-to="model">모델링 보기</a>
       </nav>
       <div class="right">
-        <span class="tip">끌어서 둘러보기 · 휠로 거리 조절</span>
+        <span class="tip look">끌어서 둘러보기, 휠로 거리 조절</span>
+        <span class="tip turn">휠이나 화살표로 넘기기</span>
         <a href="https://github.com/Seung-Won-Yu/dark-sorcerer-3d" target="_blank" rel="noopener" translate="no">GitHub</a>
         <button id="snd" aria-pressed="true">소리 켜짐</button>
       </div>
     </header>
+    <section class="show" aria-label="전시">
+      <button id="skip">건너뛰기</button>
+      <div id="tag" class="away" aria-live="polite">
+        <h2 id="partname"></h2>
+        <p id="partline"></p>
+      </div>
+      <div class="walk">
+        <div id="stops" role="group" aria-label="볼 부위"></div>
+        <div class="doors">
+          <button id="replay">등장 다시 보기</button>
+          <button id="next">다음</button>
+          <a href="#play" data-view-to="play">직접 움직이기</a>
+        </div>
+      </div>
+    </section>
     <div class="hud">
       <div class="move" role="group" aria-label="이동">
         <span></span><button data-k="u" aria-label="앞으로">↑</button><span></span>

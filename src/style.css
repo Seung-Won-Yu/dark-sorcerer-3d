@@ -35,6 +35,7 @@ body {
 button,
 label,
 nav a,
+.doors a,
 #stick {
   -webkit-user-select: none;
   user-select: none;
@@ -89,7 +90,8 @@ body.witch {
   gap: 6px;
 }
 button,
-nav a {
+nav a,
+.doors a {
   pointer-events: auto;
   font: inherit;
   color: var(--ink);
@@ -105,8 +107,12 @@ nav a {
 }
 @media (hover: hover) and (pointer: fine) {
   button:hover,
-  nav a:hover {
+  nav a:hover,
+  .doors a:hover {
     border-color: rgba(216, 210, 196, 0.5);
+  }
+  #stops button:hover {
+    color: var(--ink);
   }
 }
 .move button,
@@ -249,10 +255,116 @@ input:focus-visible {
   outline-offset: 3px;
 }
 
-/* ───────── 세 화면 중 지금 화면만 보인다 */
+/* ───────── 네 화면 중 지금 화면만 보인다 */
+body:not([data-view='show']) .show,
+body:not([data-view='show']) .tip.turn,
+body[data-view='show'] .tip.look,
 body:not([data-view='play']) .hud,
 body:not([data-view='motion']) .in-motion,
 body:not([data-view='model']) .in-model {
+  display: none;
+}
+
+/* ───────── 전시: 왼쪽 아래 이름표 하나와, 지나온 자리를 알려 주는 줄 하나 */
+#skip {
+  position: fixed;
+  right: max(28px, env(safe-area-inset-right));
+  bottom: max(26px, env(safe-area-inset-bottom));
+  height: 38px;
+  padding: 0 16px;
+  z-index: 3;
+}
+#tag {
+  position: fixed;
+  left: var(--edge);
+  bottom: calc(max(26px, env(safe-area-inset-bottom)) + 92px);
+  width: min(360px, 44vw);
+  z-index: 3;
+  text-shadow: 0 0 22px rgba(7, 9, 11, 0.95); /* 불꽃 위에 놓여도 읽힌다 */
+  transition: opacity 0.7s;
+}
+#tag.away {
+  opacity: 0;
+  transition-duration: 0.25s;
+}
+#tag h2 {
+  font:
+    400 clamp(34px, 4.2vw, 60px) / 1.15 'AppleMyungjo',
+    'Nanum Myeongjo',
+    'Noto Serif KR',
+    Batang,
+    serif;
+  letter-spacing: -0.01em;
+}
+#tag p {
+  margin-top: 14px;
+  font-size: 16px;
+  line-height: 1.65;
+  color: color-mix(in srgb, var(--ink) 82%, transparent);
+  word-break: keep-all;
+  text-wrap: balance;
+}
+.walk {
+  position: fixed;
+  inset: auto max(28px, env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom)) var(--edge);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 40px;
+  z-index: 3;
+}
+#stops {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 116px));
+}
+#stops button {
+  height: 40px;
+  padding: 0;
+  text-align: left;
+  color: var(--dim);
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  transition:
+    color 0.3s,
+    border-color 0.9s;
+}
+#stops button.past {
+  border-color: color-mix(in srgb, var(--ember) 55%, transparent);
+}
+#stops button[aria-current='step'] {
+  color: #fff;
+  border-color: var(--ember);
+}
+.doors {
+  display: flex;
+  gap: 6px;
+}
+.doors button,
+.doors a {
+  display: grid;
+  place-items: center;
+  height: 38px;
+  padding: 0 16px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.doors a {
+  background: color-mix(in srgb, var(--ember) 18%, rgba(9, 11, 13, 0.62));
+  border-color: var(--ember);
+  color: #fff;
+}
+/* 등장 장면에서는 건너뛰기 말고 아무것도 두지 않는다 */
+body[data-show='intro'] .bar,
+body[data-show='intro'] .walk,
+body[data-show='intro']::before,
+body[data-show='intro']::after {
+  opacity: 0;
+  visibility: hidden;
+}
+body:not([data-show='intro']) #skip,
+body:not(.ready) .show {
   display: none;
 }
 
@@ -621,11 +733,47 @@ input[type='range']::-moz-range-thumb {
     grid-row: 2;
     grid-column: 1 / -1;
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
   }
   nav a {
     height: 40px;
     padding: 0;
+  }
+  #skip {
+    right: max(16px, env(safe-area-inset-right));
+    height: 44px;
+  }
+  #tag {
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 118px);
+    width: auto;
+    right: max(16px, env(safe-area-inset-right));
+  }
+  #tag h2 {
+    font-size: 32px;
+  }
+  #tag p {
+    margin-top: 6px;
+    font-size: 15px;
+  }
+  .walk {
+    inset-inline: var(--edge) max(16px, env(safe-area-inset-right));
+    bottom: max(14px, env(safe-area-inset-bottom));
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  #stops {
+    grid-template-columns: repeat(5, 1fr);
+  }
+  #stops button {
+    height: 44px;
+    font-size: 13px;
+  }
+  .doors button,
+  .doors a {
+    flex: 1 1 auto;
+    height: 44px;
+    padding: 0 8px;
   }
   .right button {
     height: 40px;
@@ -742,6 +890,7 @@ input[type='range']::-moz-range-thumb {
   .bar,
   .panel,
   .deck,
+  #tag,
   #load {
     transition: none;
   }

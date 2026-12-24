@@ -2444,8 +2444,9 @@ function quality(raw) {
 /** 지금 장면을 음악에 알린다 */
 function score(dt) {
   const G = view.name === 'show' && views?.show.G;
+  if (G && G.hold) return; // 들어오기 전에는 조용히 기다린다
   sound.music?.step(dt, {
-    at: G && G.phase === 'intro' && !G.hold ? G.t : null,
+    at: G && G.phase === 'intro' ? G.t : null,
     power: Math.max(S.mg, S.fl ? 0.75 : 0, 0.32 * S.sitW),
     dark: hush.k,
     soft: view.name === 'model',

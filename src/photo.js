@@ -38,10 +38,10 @@ export function setupPhoto(app) {
     box.querySelectorAll('[data-shape]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.shape === P.shape));
   }
 
-  function open() {
+  function open(e) {
     if (P.on || (view.name === 'show' && app.busy())) return;
     P.on = true;
-    back = document.activeElement;
+    back = e?.detail > 0 ? null : document.activeElement; // 마우스로 열었으면 초점을 돌려주지 않는다. Space가 이 단추를 다시 누르게 된다
     camera.getWorldDirection(v);
     // 보던 곳에서 그대로 시작한다. 도는 중심은 시선 위에서 인물과 가장 가까운 점
     P.dist = clamp(

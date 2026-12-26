@@ -168,7 +168,7 @@ export class Rubble {
     this.k = 0;
     this.o = new THREE.Object3D();
     this.q = new THREE.Quaternion();
-    for (let i = 0; i < n; i++) this.mesh.setMatrixAt(i, this.o.matrix.makeScale(0, 0, 0));
+    this.clear();
   }
   burst(at, n, power, dir, big = 0.07) {
     for (let i = 0; i < n; i++) {
@@ -182,7 +182,12 @@ export class Rubble {
     }
   }
   clear() {
-    for (const c of this.list) c.life = 0;
+    this.o.matrix.makeScale(0, 0, 0);
+    this.list.forEach((c, i) => {
+      c.life = 0;
+      this.mesh.setMatrixAt(i, this.o.matrix); // 남겨 두면 다음에 조각이 튈 때 함께 보인다
+    });
+    this.mesh.instanceMatrix.needsUpdate = true;
     this.mesh.visible = false;
   }
   step(dt) {
@@ -292,8 +297,10 @@ export class Foe {
       freeze: 0,
       away: 0,
       drops: 0,
+      landed: false,
       a: null,
     });
+    this.mesh.frustumCulled = true;
     this.motion.cut();
     this.motion.key = null;
     this.motion.write(this.motion.eval({ 서있기: [1, 0] }, this.motion.out));
@@ -691,6 +698,7 @@ export class Foe {
     if (this.mode !== 'ruin') return;
     const { root } = this,
       old = root.matrixWorld.clone();
+    this.mesh.frustumCulled = false; // 몸은 받침으로 옮겨도 조각은 아직 멀리 흩어져 있다
     root.position.set(this.side * 4.15, STAND, -27.75);
     this.head = -this.side * TILT;
     root.rotation.set(0, this.head, 0);

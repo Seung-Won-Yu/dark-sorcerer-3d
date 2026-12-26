@@ -228,6 +228,11 @@ document.getElementById('lang').addEventListener('click', () => {
   } catch {
     // 저장을 막아 둔 브라우저에서는 이번 방문에만 쓴다
   }
+  const url = new URL(location.href);
+  if (url.searchParams.has('lang')) {
+    url.searchParams.set('lang', root.lang); // 주소에 적힌 말이 먼저라 함께 바꿔야 새로고침해도 그대로다
+    history.replaceState(history.state, '', url);
+  }
   repaint();
 });
 if (english()) repaint();

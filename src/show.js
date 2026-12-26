@@ -205,6 +205,7 @@ export function setupShow(app) {
   }
   /** 불이 모두 꺼진 사이에 홀 가운데로 옮기고 첫 자리를 비춘다 */
   function hall() {
+    G.words?.stop();
     Object.assign(S, { sit: null, sitW: 0, chin: false, chinW: 0, att: null, attW: 0, head: 0, look: 0, nod: 0, rest: 1 });
     hero.position.set(...HALL);
     motion.cut();
@@ -275,7 +276,7 @@ export function setupShow(app) {
       app.sound()?.play('천둥', { delay: 0.7, gain: 0.9 });
     }
     stage.body = 0.1 * smoothstep(t, 3, 4.4) + 0.45 * smoothstep(t, 4.5, 5.8) + 0.45 * smoothstep(t, 6, 8.2);
-    if (at(WORDS)) G.words = app.sound()?.play('등장말', { gain: 0.9 });
+    if (at(WORDS) && !G.out) G.words = app.sound()?.play('등장말', { gain: 0.9 });
     if (t >= RISE && !G.rose) {
       G.rose = true;
       app.rise();
@@ -450,6 +451,7 @@ export function setupShow(app) {
   function close() {
     clearTimeout(later);
     if (G.phase === 'intro') app.sound()?.music?.close();
+    G.words?.stop();
     body.removeAttribute('data-hold');
     G.hold = false;
     Object.assign(view, { pre: null, aim: null });

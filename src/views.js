@@ -761,7 +761,7 @@ export function setupViews(app) {
     e.preventDefault();
   }
   // 마우스로 누른 단추에 초점이 남으면 Space가 그 단추를 다시 누르게 된다
-  for (const p of document.querySelectorAll('.panel, .deck, .bar, .show'))
+  for (const p of document.querySelectorAll('.panel, .deck, .bar, .show, #duel'))
     p.addEventListener('click', (e) => e.detail > 0 && document.activeElement?.blur());
   document.querySelectorAll('[data-view-to]').forEach((b) =>
     b.addEventListener('click', (e) => {

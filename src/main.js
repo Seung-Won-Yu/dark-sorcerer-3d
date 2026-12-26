@@ -91,6 +91,7 @@ const input = { keys: new Set(), joy: null },
   };
 const sound = new Sound(); // 자료를 받기 전에 눌러도 그때부터 소리를 낼 수 있게 먼저 만든다
 const wake = () => sound.wake();
+if (window.early) wake(); // 이 코드를 받기 전에 이미 들어가기를 눌렀다
 for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, wake);
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.target.matches?.('input')) return;

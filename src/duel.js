@@ -58,7 +58,11 @@ export class Duel {
   }
   /** 화면을 바꿀 때: 모두 제자리로 */
   reset() {
-    for (const f of this.foes) if (f.mode !== 'sleep') f.home();
+    this.foes.forEach((f, i) => {
+      if (f.mode === 'sleep') return;
+      f.home();
+      this.app.statues.carry(i, ID); // 눈빛도 받침 위로
+    });
     this.app.rubble.clear();
     this.foe = null;
     this.late.length = 0;

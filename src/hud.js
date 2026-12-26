@@ -1,5 +1,7 @@
 // 조작 화면의 단추와 조이스틱. 넓은 화면에서는 이동·공격·마법·몸짓으로 나눠 늘어놓고,
 // 좁은 화면과 휴대폰에서는 자주 쓰는 다섯 개만 두고 나머지는 '더 보기'에서 펼친다
+import { t } from './lang.js';
+
 const $ = (id) => document.getElementById(id);
 
 /** input: 지금 누르고 있는 방향, attack: 동작 하나를 시작하는 함수 */
@@ -12,7 +14,7 @@ export function setupHud({ input, attack }) {
   const unfold = (on) => {
     list.classList.toggle('open', on);
     more.setAttribute('aria-expanded', on);
-    more.textContent = on ? '닫기' : '더 보기';
+    more.textContent = t(on ? '닫기' : '더 보기');
   };
   more.addEventListener('click', () => unfold(!list.classList.contains('open')));
   $('c').addEventListener('pointerdown', () => unfold(false));

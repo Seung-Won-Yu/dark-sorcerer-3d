@@ -21,6 +21,8 @@ import { unpackHero } from './pack.js';
 import { Cloth, patchChunks } from './cloth.js';
 import { Motion } from './motion.js';
 import { setupHud } from './hud.js';
+import { setupPhoto } from './photo.js';
+import { t, either } from './lang.js';
 import { bytes, unzip, unplane, unpackEnv, texture, sharpen, onProgress, isSmall } from './assets.js';
 
 // ───────── 값 (걸음은 Blender 동작에서 잰 값이라 바꾸면 발이 미끄러진다)
@@ -143,14 +145,18 @@ composer.addPass(bloom);
 composer.addPass(new OutputPass());
 composer.addPass(film);
 let ratio = Math.min(devicePixelRatio, 1.5);
+/** 그림판의 크기. k는 화면 한 칸에 그릴 점의 수 */
+function sizeTo(w, h, k = 1) {
+  renderer.setPixelRatio(k);
+  renderer.setSize(w, h, false);
+  composer.setPixelRatio(k);
+  composer.setSize(w, h);
+  mirror.resize(w * k, h * k);
+}
 function resize(snap = true) {
   const w = innerWidth,
     h = innerHeight;
-  renderer.setPixelRatio(ratio);
-  renderer.setSize(w, h, false);
-  composer.setPixelRatio(ratio);
-  composer.setSize(w, h);
-  mirror.resize(w * ratio, h * ratio);
+  sizeTo(w, h, ratio);
   camera.aspect = w / h;
   if (snap) lensTo(0);
   else lens();
@@ -443,6 +449,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Escape') unfold(false);
   if (e.code === 'KeyM' && !e.repeat) mute();
   if (e.code === 'KeyN' && !e.repeat) quiet();
+  if (photo?.on) return photo.key(e, MAP[e.code]);
+  if (e.code === 'KeyP' && !e.repeat) return photo?.open();
   if (view.key) return view.key(e);
   if (MAP[e.code]) {
     input.keys.add(MAP[e.code]);
@@ -454,6 +462,7 @@ addEventListener('keydown', (e) => {
   mark();
 });
 addEventListener('keyup', (e) => {
+  photo?.up(MAP[e.code]);
   if (MAP[e.code]) input.keys.delete(MAP[e.code]);
   mark();
 });
@@ -464,7 +473,7 @@ addEventListener('blur', () => {
 const mute = () => {
   if (!sound.ctx) return;
   const on = sound.toggle();
-  $('snd').textContent = on ? '소리 켬' : '소리 끔';
+  $('snd').lastChild.textContent = t(on ? '켬' : '끔');
   $('snd').setAttribute('aria-pressed', on);
   $('mus').disabled = !on;
 };
@@ -473,7 +482,7 @@ const quiet = () => {
   if (!sound.on || !sound.music) return;
   const on = sound.music.toggle();
   if (on) loadMusic();
-  $('mus').textContent = on ? '음악 켬' : '음악 끔';
+  $('mus').lastChild.textContent = t(on ? '켬' : '끔');
   $('mus').setAttribute('aria-pressed', on);
 };
 $('snd').addEventListener('click', mute);
@@ -1938,8 +1947,8 @@ function lights(dt) {
   throneLight.intensity = 9 * lit(TZ - 5.3) * (0.92 + 0.08 * Math.sin(S.t * 8.3) + 0.06 * Math.sin(S.t * 21));
   placeBays(z0);
   for (const n of ['seat', 'chin']) $(n).classList.toggle('off', !nearSeat());
-  $('seat').firstChild.data = S.sit && S.sit.m === 'on' ? '일어서기 ' : '왕좌 앉기 ';
-  $('fire').firstChild.data = hush.on ? '불 켜기 ' : '불 끄기 ';
+  $('seat').firstChild.data = S.sit && S.sit.m === 'on' ? t('일어서기') + ' ' : t('왕좌 앉기') + ' ';
+  $('fire').firstChild.data = t(hush.on ? '불 켜기' : '불 끄기') + ' ';
 }
 /** 서 있는 몸: 숨에 따라 가슴과 어깨가 오르고, 고개와 빈손이 조금씩 움직이며 가끔 주먹을 쥔다 */
 const nod = (t, a) => Math.sin(t * 0.71 + a) * 0.5 + Math.sin(t * 1.27 + a * 2.3) * 0.3 + Math.sin(t * 2.13 + a * 4.1) * 0.2,
@@ -2445,6 +2454,11 @@ async function load() {
   draw();
   first.mesh.material = first.mats.sleep;
   duel.app.rubble.mesh.visible = false;
+  photo = setupPhoto({
+    ...{ camera, hero, rig, renderer, view, resize, sizeTo, draw },
+    back: TZ - 11.1,
+    busy: () => views.show.G.phase !== 'stop',
+  });
   views = setupViews({
     ...{ S, cam, view, ptr, input, hero, bones, motion, clips, scene, camera, renderer, rig, sk, capeU, lessMotion },
     ...{
@@ -2542,16 +2556,23 @@ function frame(now) {
     raw = now - last;
   last = now;
   if (!ready || manual) return;
+  if (photo.on) {
+    photo.step(dt);
+    score(dt);
+    draw(0);
+    return;
+  }
   S.stop = Math.max(0, S.stop - dt);
   tick(S.stop ? dt * 0.1 : dt); // 세게 부딪히는 순간 잠깐 멎는다
   score(dt);
   draw(dt);
   quality(raw);
 }
-let views;
+let views, photo;
 window.demo = {
   THREE,
   views: () => views,
+  photo: () => photo,
   contact,
   sound: () => sound,
   zone,
@@ -2649,7 +2670,7 @@ load()
   })
   .catch((e) => {
     for (const k of ['gate', 'hold']) delete document.body.dataset[k]; // 이유를 적은 화면이 보이게
-    $('msg').textContent = '불러오지 못했습니다: ' + e.message;
+    $('msg').textContent = either('불러오지 못했습니다: ', 'Could not load: ') + e.message;
     $('again').hidden = false;
     console.error(e);
   });

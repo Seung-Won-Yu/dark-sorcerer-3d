@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { partU } from './skin.js';
 import { setupShow } from './show.js';
+import { t, seconds } from './lang.js';
 
 const $ = (id) => document.getElementById(id),
   { clamp, damp } = THREE.MathUtils,
@@ -94,14 +95,14 @@ export function setupViews(app) {
     const g = document.createElement('div');
     g.className = 'group';
     const h = document.createElement('h2');
-    h.textContent = title;
+    h.textContent = t(title);
     g.append(h);
     for (const [n, label, note] of items) {
       names[n] = [label, note];
       const b = document.createElement('button');
       b.className = 'row';
       b.dataset.clip = n;
-      b.innerHTML = `<span>${label}</span><i>${app.dur(n).toFixed(1)}초</i>`;
+      b.innerHTML = `<span>${t(label)}</span><i>${seconds(app.dur(n))}</i>`;
       b.addEventListener('click', () => pick(n));
       g.append(b);
     }
@@ -259,7 +260,7 @@ export function setupViews(app) {
       real,
     );
     if (!M.scrub) $('seek').value = (M.t / D) * 1000;
-    const say = M.t.toFixed(1) + '초';
+    const say = seconds(M.t);
     if (say !== M.say) $('seek').setAttribute('aria-valuetext', (M.say = say));
     $('frame').textContent = `${String(Math.min(Math.round(M.t * FPS), c.frames)).padStart(3, '0')} / ${c.frames}`;
   }
@@ -270,9 +271,9 @@ export function setupViews(app) {
   };
   function paintMotion() {
     list.querySelectorAll('[data-clip]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.clip === M.n));
-    $('clipname').textContent = names[M.n][0];
-    $('clipnote').textContent = names[M.n][1];
-    $('playpause').textContent = M.play ? '멈춤' : '재생';
+    $('clipname').textContent = t(names[M.n][0]);
+    $('clipnote').textContent = t(names[M.n][1]);
+    $('playpause').textContent = t(M.play ? '멈춤' : '재생');
     document.querySelectorAll('[data-speed]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.speed === M.speed));
     $('loop').setAttribute('aria-pressed', M.loop);
     $('path').setAttribute('aria-pressed', M.path);
@@ -348,13 +349,13 @@ export function setupViews(app) {
     ['부품', byName.length],
     ['동작', Object.keys(clips).length],
   ]
-    .map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`)
+    .map(([k, v]) => `<div><dt>${t(k)}</dt><dd>${v}</dd></div>`)
     .join('');
   for (const p of [...byName].sort((a, b) => b.triangles - a.triangles)) {
     const b = document.createElement('button');
     b.className = 'row';
     b.dataset.part = p.i;
-    b.innerHTML = `<span>${p.label}</span><i>${K(p.triangles)}</i>`;
+    b.innerHTML = `<span>${t(p.label)}</span><i>${K(p.triangles)}</i>`;
     b.addEventListener('click', () => {
       P.only = P.only === p.i ? -1 : p.i;
       paintModel();

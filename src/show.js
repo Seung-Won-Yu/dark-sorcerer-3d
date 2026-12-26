@@ -1,6 +1,7 @@
 // 전시 화면: 어두운 성에서 눈빛부터 켜지는 등장 장면과, 부위마다 다가가 보는 다섯 자리.
 // 몸은 조작 화면과 같은 계산으로 움직이고, 여기서는 카메라와 불빛만 지휘한다
 import * as THREE from 'three';
+import { t as say } from './lang.js';
 
 const $ = (id) => document.getElementById(id),
   { clamp, damp, lerp, smoothstep, smootherstep } = THREE.MathUtils,
@@ -116,15 +117,15 @@ export function setupShow(app) {
   const names = $('stops');
   STOPS.forEach((p, i) => {
     const b = document.createElement('button');
-    b.textContent = p.name;
+    b.textContent = say(p.name);
     b.addEventListener('click', () => go(i));
     names.append(b);
   });
   const buttons = [...names.children];
   function label() {
     const p = STOPS[G.i];
-    $('partname').textContent = p.name;
-    $('partline').textContent = p.line;
+    $('partname').textContent = say(p.name);
+    $('partline').textContent = say(p.line);
   }
   /** 이름표는 카메라가 자리를 잡을 무렵에 바뀐다 */
   let later = 0;

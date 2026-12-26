@@ -179,6 +179,7 @@ nav a[aria-current='page'] {
   color: var(--dim);
 }
 .tip {
+  text-shadow: 0 0 8px #07090b;
   color: var(--dim);
   font-size: 13px;
   white-space: nowrap;
@@ -242,6 +243,9 @@ h1 span {
   letter-spacing: 0.06em;
   color: var(--dim);
 }
+html[lang='en'] h1 span {
+  display: none; /* 제목이 이미 영어다 */
+}
 nav {
   display: flex;
   gap: 4px;
@@ -257,7 +261,12 @@ nav a {
   display: flex;
   justify-content: flex-end;
   align-items: center;
-  gap: 16px;
+  gap: 8px;
+}
+.right .tip {
+  position: absolute; /* 단추가 늘어도 제자리를 지키게 머리줄 바로 아래에 둔다 */
+  right: 0;
+  top: calc(100% + 10px);
 }
 .right button {
   white-space: nowrap;
@@ -271,6 +280,14 @@ nav a {
 }
 .right button[aria-pressed='false'],
 .right button:disabled {
+  color: var(--dim);
+}
+.right button[aria-pressed='false'] {
+  text-decoration: line-through;
+}
+.right kbd {
+  font: inherit;
+  font-size: 12px;
   color: var(--dim);
 }
 .right button:disabled {
@@ -287,6 +304,80 @@ a:focus-visible,
 input:focus-visible {
   outline: 2px solid var(--ember);
   outline-offset: 3px;
+}
+
+/* ───────── 사진 찍기: 단추를 모두 치우고, 담기는 네모와 아래 한 줄만 둔다 */
+body[data-photo] :is(.bar, .hud, #duel, .show, .panel, .deck),
+body[data-photo]::before,
+body[data-photo]::after {
+  display: none;
+}
+#lens {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+}
+#lens:active {
+  cursor: grabbing;
+}
+#lens::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: var(--w);
+  height: var(--h);
+  box-shadow: 0 0 0 100vmax rgba(7, 9, 11, 0.72);
+  outline: 1px solid var(--line);
+}
+[data-shape='full'] #lens::before {
+  outline: 0;
+}
+.snap #lens::before {
+  animation: snap 0.45s ease-out;
+}
+@keyframes snap {
+  from {
+    outline: 3px solid var(--ink);
+    outline-offset: -3px;
+  }
+}
+.desk {
+  position: fixed;
+  inset: auto max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+#photo p {
+  position: fixed;
+  inset: max(20px, env(safe-area-inset-top)) 16px auto;
+  z-index: 5;
+  text-align: center;
+  text-wrap: balance;
+  font-size: 13px;
+  text-shadow: 0 0 8px #07090b;
+  pointer-events: none;
+}
+#photo #shotsaid {
+  inset: auto 16px calc(max(20px, env(safe-area-inset-bottom)) + 48px);
+}
+.desk button {
+  height: 40px;
+  padding: 0 14px;
+}
+#shoot {
+  padding: 0 26px;
+  background: color-mix(in srgb, var(--ember) 18%, rgba(9, 11, 13, 0.62));
+  border-color: var(--ember);
+  color: #fff;
 }
 
 /* ───────── 석상과 싸우기: 평소에는 단추 하나, 싸우는 동안에는 그 자리에 남은 힘 */
@@ -392,6 +483,9 @@ body:not([data-hold]) #gate {
   border-color: var(--ember);
 }
 #gate .note,
+#gate .wait b {
+  font-weight: 400;
+}
 #gate .wait {
   color: var(--dim);
   font-size: 13px;
@@ -905,12 +999,25 @@ input[type='range']::-moz-range-thumb {
 }
 @media (max-width: 1100px) {
   .tip,
-  h1 span {
+  h1 span,
+  .right kbd {
     display: none;
   }
 }
+@media (max-width: 900px) {
+  .right a,
+  .right button span {
+    display: none; /* 끈 것은 글자에 줄을 그어 알린다 */
+  }
+  nav a {
+    padding: 0 10px;
+  }
+  .right button {
+    padding: 0 9px;
+  }
+}
 @media (max-width: 350px) {
-  .right a {
+  #shot {
     display: none;
   }
 }
@@ -981,14 +1088,19 @@ input[type='range']::-moz-range-thumb {
     padding: 0 8px;
   }
   .right {
-    gap: 8px;
+    gap: 6px;
   }
-  .right a {
-    margin-right: 4px;
+  .desk {
+    gap: 6px;
+  }
+  .desk button {
+    padding: 0 10px;
+  }
+  #shoot {
+    padding: 0 18px;
   }
   .right button {
     height: 40px;
-    padding: 0 10px;
   }
   .hud {
     inset-inline: var(--edge) max(16px, env(safe-area-inset-right));

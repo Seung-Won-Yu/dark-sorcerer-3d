@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Foe, Rubble, unpackFoe, BODY } from './foe.js';
 import { statueU } from './statue.js';
+import { t, either } from './lang.js';
 
 const $ = (id) => document.getElementById(id),
   { clamp, damp } = THREE.MathUtils,
@@ -145,8 +146,11 @@ export class Duel {
     this.foe = null;
     const { end } = this.ui;
     end.textContent = soft
-      ? `${NAME[foe.i]}이 뒤쫓기를 멈추고 무너졌습니다`
-      : `${NAME[foe.i]}을 무너뜨렸습니다. ${Math.round(this.took)}초, 맞은 횟수 ${this.hits}번`;
+      ? either(`${NAME[foe.i]}이 뒤쫓기를 멈추고 무너졌습니다`, `${t(NAME[foe.i])} gave up the chase and crumbled`)
+      : either(
+          `${NAME[foe.i]}을 무너뜨렸습니다. ${Math.round(this.took)}초, 맞은 횟수 ${this.hits}번`,
+          `${t(NAME[foe.i])} destroyed in ${Math.round(this.took)} s. Hits taken: ${this.hits}`,
+        );
     this.said = 7;
     this.show();
   }
@@ -156,11 +160,11 @@ export class Duel {
       left = this.foes.filter((x) => x.mode === 'sleep').length;
     box.classList.toggle('on', !!f);
     if (f) {
-      name.textContent = NAME[f.i];
+      name.textContent = t(NAME[f.i]);
       bar.style.setProperty('--hp', f.hp / 100);
       bar.setAttribute('aria-valuenow', Math.round(f.hp));
     }
-    wake.firstChild.data = left ? '석상 깨우기 ' : '석상 다시 세우기 ';
+    wake.firstChild.data = t(left ? '석상 깨우기' : '석상 다시 세우기') + ' ';
   }
   step(dt) {
     if (this.foe) this.took += dt;

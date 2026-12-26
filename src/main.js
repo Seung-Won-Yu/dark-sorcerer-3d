@@ -14,6 +14,7 @@ import { Circle, Shards, magicU, tint, WITCH } from './magic.js';
 import { Storm, skyGlass, stormU, STORM } from './storm.js';
 import { Statues, AT } from './statue.js';
 import { Duel } from './duel.js';
+import { Mirror, mirrorU, MIRROR } from './mirror.js';
 import { Seams, setLeak } from './seam.js';
 import { Ravens, makeCensers, markFlags, FLAG_PARS, FLAG_MOVE, windU, gust } from './life.js';
 import { unpackHero } from './pack.js';
@@ -125,6 +126,7 @@ const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 90),
   hero = new THREE.Group();
 scene.add(hero);
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
+const mirror = new Mirror(renderer, scene);
 const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.13, 0.3, 1.7);
 {
   const f = bloom.setSize.bind(bloom);
@@ -148,6 +150,7 @@ function resize(snap = true) {
   renderer.setSize(w, h, false);
   composer.setPixelRatio(ratio);
   composer.setSize(w, h);
+  mirror.resize(w * ratio, h * ratio);
   camera.aspect = w / h;
   if (snap) lensTo(0);
   else lens();
@@ -261,7 +264,7 @@ function floorMaterial(T) {
   });
   m.normalScale.set(0.9, 0.9);
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, floorU, magicU, stormU);
+    Object.assign(s.uniforms, floorU, magicU, stormU, mirrorU);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWp;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvWp = (modelMatrix*vec4(transformed, 1.)).xyz;');
@@ -276,7 +279,7 @@ function floorMaterial(T) {
       .replace(
         '#include <common>',
         `#include <common>
-      varying vec3 vWp; uniform vec3 uHero, uFoe, uHit; uniform float uHitT; float heroShade = 1.; ${WITCH} ${STORM}`,
+      varying vec3 vWp; uniform vec3 uHero, uFoe, uHit; uniform float uHitT; float heroShade = 1.; ${WITCH} ${STORM} ${MIRROR}`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -289,7 +292,10 @@ function floorMaterial(T) {
       { float d = distance(vWp.xz, uHero.xz), fd = distance(vWp.xz, uFoe.xz), k = mix(.30, 1., heroShade)*(1.-.5*exp(-d*d*5.))*(1.-uFoe.y*.78*exp(-fd*fd*1.25)); reflectedLight.indirectDiffuse = witch(reflectedLight.indirectDiffuse)*k*dawn(vWp.z); reflectedLight.directDiffuse *= k; reflectedLight.directSpecular *= mix(.5, 1., heroShade); reflectedLight.indirectSpecular *= mix(.4, 1., heroShade); }
       if(uSky.x > .003){ vec3 N = normalize(mix(vec3(0., 1., 0.), inverseTransformDirection(normal, viewMatrix), .55)), R = reflect(normalize(vWp-cameraPosition), N); float s = mix(.15, 1., heroShade);
         reflectedLight.directDiffuse += BRDF_Lambert(diffuseColor.rgb)*SKYC*uSky.x*(95.*uSkyL.y*panes(vWp, uSkyL, .09)*s+1.);
-        reflectedLight.directSpecular += SKYC*uSky.x*(.02+.4*pow(1.-max(R.y, 0.), 5.))*1.7*(1.-.8*roughnessFactor)*panes(vWp, R, .7)*s; }`,
+        reflectedLight.directSpecular += SKYC*uSky.x*(.02+.4*pow(1.-max(R.y, 0.), 5.))*1.7*(1.-.8*roughnessFactor)*panes(vWp, R, .7)*s; }
+      if(uMirrorK > 0.){ vec3 V = normalize(cameraPosition-vWp), N = inverseTransformDirection(normal, viewMatrix); float near = min(distance(vWp.xz, uHero.xz), distance(vWp.xz, uFoe.xz)); // 발밑은 또렷하고 멀어질수록 번진다
+        vec4 m = mirrored(vWp, N.xz, roughnessFactor, clamp(near-.25, 0., 3.)); float a = min(m.a, 1.)*uMirrorK, gloss = 1.-.85*roughnessFactor;
+        reflectedLight.indirectSpecular *= 1.-.8*a; reflectedLight.directSpecular *= 1.-.5*a; reflectedLight.directSpecular += m.rgb*uMirrorK*gloss*(.08+1.05*pow(1.-max(V.y, 0.), 5.)); }`,
       )
       .replace(
         '#include <emissivemap_fragment>',
@@ -2413,6 +2419,8 @@ async function load() {
     },
     foeBin,
   );
+  mirror.add(hero, flames, trail, circle.mesh, shards.mesh, sparks.mesh, bolts.mesh, coldBolts.mesh, zaps.mesh);
+  mirror.add(duel.app.rubble.mesh, statues.mesh, ...duel.foes.map((f) => f.mesh));
   resize();
   cam.at.set(0, 1.12, -11);
   tick(1 / 60);
@@ -2475,6 +2483,7 @@ async function load() {
 // ───────── 돌리기: 느리면 해상도를 한 단계씩 낮춘다
 function draw(dt) {
   blendCloth();
+  mirror.render(camera, dt ?? 1, view.name !== 'model');
   composer.render(dt);
 }
 const perf = { n: 0, t: 0, fps: 0 };
@@ -2495,21 +2504,22 @@ function quality(raw) {
   perf.fps = 1000 / m;
   if (m > 19.2) {
     Q_.good = 0;
-    if (++Q_.slow >= 2 && ratio > 0.76) {
-      if (Q_.up) Q_.wait = Math.min(Q_.wait * 3, 60);
-      Q_.up = false;
-      Q_.slow = 0;
-      ratio = Math.max(0.75, ratio * 0.84);
-      resize(false);
-    }
+    if (++Q_.slow < 2 || (!mirror.on && ratio <= 0.76)) return;
+    if (Q_.up) Q_.wait = Math.min(Q_.wait * 3, 60);
+    Q_.up = false;
+    Q_.slow = 0;
+    if (mirror.on) return void (mirror.on = false); // 가장 먼저 바닥 반사를 끈다
+    ratio = Math.max(0.75, ratio * 0.84);
+    resize(false);
   } else {
     Q_.slow = 0;
-    if (++Q_.good >= Q_.wait && ratio < MAXR - 0.01) {
-      Q_.good = 0;
-      Q_.up = true;
-      ratio = Math.min(MAXR, ratio / 0.84);
-      resize(false);
-    }
+    const full = ratio >= MAXR - 0.01;
+    if (++Q_.good < Q_.wait || (full && mirror.on)) return;
+    Q_.good = 0;
+    Q_.up = true;
+    if (full) return void (mirror.on = true);
+    ratio = Math.min(MAXR, ratio / 0.84);
+    resize(false);
   }
 }
 /** 지금 장면을 음악에 알린다 */
@@ -2571,6 +2581,7 @@ window.demo = {
   storm,
   statues,
   duel: () => duel,
+  mirror,
   seams: () => seams,
   score,
   thunder,

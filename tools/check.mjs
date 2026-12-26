@@ -78,7 +78,7 @@ check('영어 표', (no) => {
   for (const [, en, ko] of page.matchAll(/data-en="([^"]*)"[^>]*>([^<]*)</g))
     if (EN[clean(ko)] !== clean(en)) no(`index.html의 data-en "${en}"이 표와 다르다`);
   for (const p of src) {
-    for (const [, s] of code[p].matchAll(/\bt\('((?:[^'\\]|\\.)*)'\)/g)) need(s, p);
+    for (const [, inside] of code[p].matchAll(/\bt\(([^()]*'[^()]*)\)/g)) for (const [, s] of inside.matchAll(/'([^'\n]*)'/g)) need(s, p);
     // 낱말 하나는 동작 이름일 수 있어 넘기고, 띄어쓰기가 있는 글만 본다. either(…)는 두 말을 함께 적으므로 뺀다
     const text = code[p].replace(/\/\*[\s\S]*?\*\/|(?<![:'"`\w])\/\/.*$/gm, '').replace(/either\((?:'[^']*'|`[^`]*`)/g, '');
     if (p !== 'src/lang.js') for (const [, s] of text.matchAll(/'([^'\n]*[가-힣] [^'\n]*)'/g)) need(s, p);

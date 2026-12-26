@@ -1674,14 +1674,21 @@ window.demo = {
 };
 /** 소리는 화면이 뜬 뒤에 받는다 */
 async function loadSound() {
-  const list = JSON.parse(new TextDecoder().decode(await bytes('sound/index.json', true)));
-  for (const n in list) sound.pre[n] = list[n][1];
   const first = thrifty ? quiet() : loadMusic();
-  await Promise.all([
-    first,
-    ...Object.entries(list).map(([n, [f]]) => bytes(`sound/${f}.m4a`, true).then((b) => sound.add(n, b))),
-  ]);
+  await Promise.all([first, ...Object.keys(await soundList()).map(effect)]);
 }
+let listed;
+const effects = {},
+  soundList = () => (listed ??= bytes('sound/index.json', true).then((b) => JSON.parse(new TextDecoder().decode(b)))),
+  effect = (n) =>
+    (effects[n] ??= soundList()
+      .then((list) => {
+        const [file, pre] = list[n];
+        sound.pre[n] = pre;
+        return bytes(`sound/${file}.m4a`, true);
+      })
+      .then((b) => sound.add(n, b))
+      .catch(() => {})); // 하나를 못 받아도 나머지는 받는다
 /** 등장 곡부터 차례로 받는다 */
 async function loadMusic() {
   const { music } = sound;
@@ -1696,14 +1703,15 @@ const track = (n) =>
 const tracks = {};
 const gate = 'gate' in document.body.dataset; // 3D보다 먼저 뜬 첫 화면. index.html이 켠다
 const thrifty = navigator.connection?.saveData;
-/** 첫 화면에서 미리 누르고 기다린 사람은 바로 들여보낸다. 장면과 함께 시작하는 등장 곡은 조금만 더 기다린다 */
+/** 첫 화면에서 미리 누르고 기다린 사람은 바로 들여보낸다. 장면과 함께 시작하는 등장 곡과 대사는 조금만 더 기다린다 */
 async function letIn() {
   if (!window.early) return;
-  if (sound.on && !thrifty) await Promise.race([track('entrance'), new Promise((r) => setTimeout(r, 2500))]);
+  if (sound.on && !thrifty) await Promise.race([opening(), new Promise((r) => setTimeout(r, 2500))]);
   views.show.enter();
 }
 const calm = () => !document.hidden && S.v < 0.05 && !S.att && !ptr.size;
-if (gate && !thrifty && sound.music) track('entrance');
+const opening = () => Promise.all([track('entrance'), effect('등장말')]);
+if (gate && !thrifty && sound.music) opening();
 load()
   .then(() => {
     renderer.setAnimationLoop(frame);

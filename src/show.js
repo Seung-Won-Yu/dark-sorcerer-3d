@@ -452,9 +452,12 @@ export function setupShow(app) {
     /** withIntro면 왕좌에서 시작한다. 움직임 줄이기를 켠 사람에게는 바로 첫 자리를 보인다 */
     open(withIntro) {
       Object.assign(view, { tick: null, key, pre, aim });
-      if (withIntro && !lessMotion.matches) intro(true);
-      else hall();
+      if (withIntro && !lessMotion.matches) {
+        intro(true);
+        if ('gate' in body.dataset) G.t = 2; // 그림으로 먼저 뜬 눈빛을 이어받는다
+      } else hall();
     },
+    enter,
     close,
     /** 홀에 서 있었으면 자세도 불빛도 끊지 않고 카메라만 물러나며 조작으로 넘긴다 */
     leave() {

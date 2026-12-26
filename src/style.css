@@ -325,9 +325,49 @@ body:not([data-hold]) #gate {
   font-size: 16px;
   border-color: var(--ember);
 }
-#gate p:last-child {
+#gate .note,
+#gate .wait {
   color: var(--dim);
   font-size: 13px;
+}
+/* 3D가 준비되기 전의 첫 화면: 같은 자리에서 찍어 둔 눈빛 그림이 숨 쉬듯 밝아졌다 어두워진다 */
+#veil {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  z-index: 2;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.7s,
+    visibility 0s 0.7s;
+}
+body[data-gate]:not(.ready) #veil {
+  opacity: 1;
+  visibility: visible;
+}
+#veil img {
+  --u: min(100dvh, 166.67vw); /* show.js의 첫 화면 화각(21도, 가로 여유 0.6)과 같은 크기 */
+  position: absolute;
+  left: calc(50% - 0.057 * var(--u));
+  top: calc(50% - 0.0417 * var(--u));
+  width: calc(0.1708 * var(--u));
+  animation: glow 3.93s ease-in-out infinite alternate;
+}
+@keyframes glow {
+  from {
+    opacity: 0.72;
+  }
+}
+body[data-gate] #load,
+body:not([data-gate='early']) #gate .wait,
+body[data-gate='early'] #gate .note {
+  display: none;
+}
+body[data-gate='early'] #enter {
+  opacity: 0.45;
+  pointer-events: none;
 }
 #skip {
   position: fixed;
@@ -428,7 +468,7 @@ body[data-show='intro']::after {
 }
 body:not([data-show='intro']) #skip,
 body[data-hold] #skip,
-body:not(.ready) .show {
+body:not(.ready):not([data-gate]) .show {
   display: none;
 }
 

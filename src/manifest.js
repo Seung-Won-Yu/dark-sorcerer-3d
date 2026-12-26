@@ -1,6 +1,7 @@
 // tools/web/manifest.py가 만든다. [크기, 내용 지문]
 export const files = {
   "env.bin": [267777, "9335cdc0"],
+  "gate.webp": [1668, "9fa0ada9"],
   "hall.bin": [436402, "b841b327"],
   "hero.bin": [6838171, "46f15834"],
   "sound/ambience.m4a": [194029, "7c9b822c"],

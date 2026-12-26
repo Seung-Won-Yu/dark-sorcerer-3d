@@ -23,7 +23,7 @@ export class Sound {
     this.live = new Set();
     const C = window.AudioContext || window.webkitAudioContext;
     if (!C) return;
-    this.ctx = new C();
+    this.ctx = window.early?.ctx ?? new C(); // 첫 화면에서 미리 눌렀으면 그때 만든 것
     this.out = this.ctx.createGain();
     this.out.gain.value = 0.9;
     this.out.connect(soften(this.ctx));

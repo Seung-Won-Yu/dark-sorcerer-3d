@@ -1941,7 +1941,10 @@ async function load() {
   const gl = (n) => unzip(n).then((b) => new Promise((ok, no) => new GLTFLoader().parse(unplane(b), '', ok, no))),
     T = texture,
     R = { flip: true, repeat: true };
-  onProgress((k) => ($('bar').style.transform = `scaleX(${k * 0.92})`));
+  onProgress((k) => {
+    $('bar').style.transform = `scaleX(${k * 0.92})`;
+    $('open').textContent = Math.round(k * 95);
+  });
   const [H, hall, env, thr, ...tx] = await Promise.all([
     unzip('hero.bin').then(unpackHero),
     gl('hall.bin'),
@@ -2450,7 +2453,7 @@ window.demo = {
 async function loadSound() {
   const list = JSON.parse(new TextDecoder().decode(await bytes('sound/index.json', true)));
   for (const n in list) sound.pre[n] = list[n][1];
-  const first = navigator.connection?.saveData ? quiet() : loadMusic();
+  const first = thrifty ? quiet() : loadMusic();
   await Promise.all([
     first,
     ...Object.entries(list).map(([n, [f]]) => bytes(`sound/${f}.m4a`, true).then((b) => sound.add(n, b))),
@@ -2461,15 +2464,27 @@ async function loadMusic() {
   const { music } = sound;
   if (!music || music.asked) return;
   music.asked = true;
-  for (const n of TRACKS)
-    await bytes(`sound/music/${n}.m4a`, true)
-      .then((b) => sound.add(n, b, music.buf))
-      .catch(() => {}); // 한 곡을 못 받아도 나머지는 받는다
+  for (const n of TRACKS) await track(n);
+}
+const track = (n) =>
+  (tracks[n] ??= bytes(`sound/music/${n}.m4a`, true)
+    .then((b) => sound.add(n, b, sound.music.buf))
+    .catch(() => {})); // 한 곡을 못 받아도 나머지는 받는다
+const tracks = {};
+const gate = 'gate' in document.body.dataset; // 3D보다 먼저 뜬 첫 화면. index.html이 켠다
+const thrifty = navigator.connection?.saveData;
+/** 첫 화면에서 미리 누르고 기다린 사람은 바로 들여보낸다. 장면과 함께 시작하는 등장 곡은 조금만 더 기다린다 */
+async function letIn() {
+  if (!window.early) return;
+  if (sound.on && !thrifty) await Promise.race([track('entrance'), new Promise((r) => setTimeout(r, 2500))]);
+  views.show.enter();
 }
 const calm = () => !document.hidden && S.v < 0.05 && !S.att && !ptr.size;
+if (gate && !thrifty && sound.music) track('entrance');
 load()
   .then(() => {
     renderer.setAnimationLoop(frame);
+    letIn();
     loadSound();
     if (!isSmall)
       sharpen(renderer, calm, [
@@ -2484,6 +2499,7 @@ load()
       ]);
   })
   .catch((e) => {
+    for (const k of ['gate', 'hold']) delete document.body.dataset[k]; // 이유를 적은 화면이 보이게
     $('msg').textContent = '불러오지 못했습니다: ' + e.message;
     $('again').hidden = false;
     console.error(e);

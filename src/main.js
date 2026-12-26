@@ -1,230 +1,37 @@
+// 조립하는 곳: 자료를 받아 성과 인물을 세우고, 누른 키와 단추를 동작·마법·소리로 잇는다
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { Sparks, Bolts, Breath, Dust, Mist } from './fx.js';
-import { dress, eyes, detailTexture, skinU, partU } from './skin.js';
+import { $, V3, WALK, RUN, BACK, TZ, BAY, HALF, clamp, lerp, smoothstep, damp, wrap, lessMotion } from './base.js';
+import * as screen from './screen.js';
+import { view, renderer, scene, camera, hero, composer, mirror, film, draw, resize, lens, lensTo } from './screen.js';
+import { rig, key, moon, fireRim, low, braziers, ember, blast, throneLight, torch, warm } from './light.js';
+import { flash, flare, FIRE, COLD, WITCHFIRE } from './light.js';
+import { zone, slope, solids, boxes, wallThrone, collide, around } from './ground.js';
+import { cam, ptr, aimCamera } from './follow.js';
+import { buildHall, placeBays, panes } from './hall.js';
+import { buildBody } from './body.js';
+import { patchSkeleton } from './skeleton.js';
+import { legs } from './legs.js';
+import { floorU } from './floor.js';
+import { flameU } from './flame.js';
+import { Sparks, Bolts, Breath, Dust, Mist, Trail } from './fx.js';
+import { detailTexture, skinU } from './skin.js';
 import { Sound } from './sound.js';
 import { TRACKS } from './music.js';
 import { setupViews } from './views.js';
-import { Circle, Shards, magicU, tint, WITCH } from './magic.js';
-import { Storm, skyGlass, stormU, STORM } from './storm.js';
+import { Circle, Shards, magicU, tint } from './magic.js';
+import { Storm } from './storm.js';
 import { Statues, AT } from './statue.js';
 import { Duel } from './duel.js';
-import { Mirror, mirrorU, MIRROR } from './mirror.js';
 import { Seams, setLeak } from './seam.js';
-import { Ravens, makeCensers, markFlags, FLAG_PARS, FLAG_MOVE, windU, gust } from './life.js';
+import { Ravens, gust, windU } from './life.js';
 import { unpackHero } from './pack.js';
-import { Cloth, patchChunks } from './cloth.js';
 import { Motion } from './motion.js';
 import { setupHud } from './hud.js';
 import { setupPhoto } from './photo.js';
 import { t, either } from './lang.js';
 import { bytes, unzip, unplane, unpackEnv, texture, sharpen, onProgress, isSmall } from './assets.js';
 
-// ───────── 값 (걸음은 Blender 동작에서 잰 값이라 바꾸면 발이 미끄러진다)
-const WALK = { v: 1.035, L: 1.38 },
-  RUN = { v: 3.49, L: 2.56 };
-const BACK = { v: 0.96 / 1.4, L: 0.96 }; // 뒷걸음: 한 주기(1.4초)에 0.96 m
-const TZ = -20; // 왕좌 칸이 시작하는 자리. 여기서 -z로 10 m가 마지막 칸
-const BAY = 10,
-  FLOOR_L = 10.56,
-  HALF = 7.1,
-  FOG = [0.0135, 0.0205, 0.0275];
-const { clamp, lerp, smoothstep, damp } = THREE.MathUtils,
-  wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const $ = (id) => document.getElementById(id),
-  V3 = (x, y, z) => new THREE.Vector3(x, y, z);
-
-// ───────── 관절: Blender의 '부피 유지'와 같은 이중 사원수로 바꿔 끼운다
-const C = THREE.ShaderChunk;
-C.skinning_pars_vertex = `
-#ifdef USE_SKINNING
-#ifdef PARTS
-attribute float aPart; uniform vec3 uOff[16]; uniform float uEx; uniform int uHide;
-#endif
-uniform mat4 bindMatrix; uniform mat4 bindMatrixInverse; uniform highp sampler2D boneTexture; vec4 dqR, dqD;
-void boneDQ(const in float i, out vec4 r, out vec4 d){ int s = textureSize(boneTexture, 0).x, j = int(i)*4; ivec2 q = ivec2(j % s, j/s); r = texelFetch(boneTexture, q, 0); d = texelFetch(boneTexture, q+ivec2(1, 0), 0); }
-vec3 dqRot(vec3 v){ return v+2.*cross(dqR.xyz, cross(dqR.xyz, v)+dqR.w*v); }
-#endif
-#ifdef CAPE
-uniform vec4 uSway; uniform vec2 uWind;
-vec3 sway(vec3 p){ float h = smoothstep(1.55, .12, p.y)*CAPE, h2 = h*h, a = uSway.x*h; mat2 m = mat2(cos(a), -sin(a), sin(a), cos(a)); p.xz = m*p.xz; p.z -= uSway.y*h2; p.x += uSway.z*h2;
-  float w = uWind.y*h2; p.z += w*(sin(p.x*7.+uWind.x*3.1)*.5+sin(p.y*5.-uWind.x*4.3+p.x*3.)*.5); p.x += w*.4*sin(p.y*6.+uWind.x*2.3); p.y = max(p.y, .012); return p; }
-#endif`;
-C.skinbase_vertex = `
-#ifdef USE_SKINNING
-{ vec4 r0, d0, r, d; boneDQ(skinIndex.x, r0, d0); dqR = r0*skinWeight.x; dqD = d0*skinWeight.x; float s;
-  boneDQ(skinIndex.y, r, d); s = dot(r0, r) < 0. ? -skinWeight.y : skinWeight.y; dqR += r*s; dqD += d*s;
-  boneDQ(skinIndex.z, r, d); s = dot(r0, r) < 0. ? -skinWeight.z : skinWeight.z; dqR += r*s; dqD += d*s;
-  boneDQ(skinIndex.w, r, d); s = dot(r0, r) < 0. ? -skinWeight.w : skinWeight.w; dqR += r*s; dqD += d*s; float l = 1./length(dqR); dqR *= l; dqD *= l; }
-#endif`;
-C.skinnormal_vertex = `
-#ifdef USE_SKINNING
-objectNormal = dqRot(objectNormal);
-#ifdef USE_TANGENT
-objectTangent = dqRot(objectTangent);
-#endif
-#endif`;
-C.skinning_vertex = `
-#ifdef USE_SKINNING
-#ifdef PARTS
-if(uEx > 0.){ vec3 o = uOff[int(aPart)]; o.x *= sign(position.x); transformed += o*uEx; }
-#endif
-transformed = dqRot(transformed)+2.*(dqR.w*dqD.xyz-dqD.w*dqR.xyz+cross(dqR.xyz, dqD.xyz));
-#ifdef CAPE
-transformed = sway(transformed);
-#endif
-#ifdef PARTS
-if(((uHide >> int(aPart)) & 1) == 1) transformed = vec3(0., -60., 0.);
-#endif
-#endif`;
-patchChunks(C);
-const blends = [],
-  blendCloth = () => {
-    const a = renderer.shadowMap.autoUpdate;
-    renderer.shadowMap.autoUpdate = false;
-    for (const b of blends) b.run();
-    renderer.shadowMap.autoUpdate = a;
-  };
-function patchSkeleton(sk, root) {
-  const inv = new THREE.Matrix4(),
-    m = new THREE.Matrix4(),
-    t = V3(),
-    q = new THREE.Quaternion(),
-    s = V3();
-  sk.update = function () {
-    inv.copy(root.matrixWorld).invert();
-    for (let i = 0; i < this.bones.length; i++) {
-      m.multiplyMatrices(inv, this.bones[i].matrixWorld).multiply(this.boneInverses[i]).decompose(t, q, s);
-      const a = this.boneMatrices,
-        o = i * 16;
-      a[o] = q.x;
-      a[o + 1] = q.y;
-      a[o + 2] = q.z;
-      a[o + 3] = q.w;
-      a[o + 4] = 0.5 * (t.x * q.w + t.y * q.z - t.z * q.y);
-      a[o + 5] = 0.5 * (-t.x * q.z + t.y * q.w + t.z * q.x);
-      a[o + 6] = 0.5 * (t.x * q.y - t.y * q.x + t.z * q.w);
-      a[o + 7] = 0.5 * (-t.x * q.x - t.y * q.y - t.z * q.z);
-    }
-    if (this.boneTexture) this.boneTexture.needsUpdate = true;
-  };
-}
-
-// ───────── 화면
-const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: false, powerPreference: 'high-performance' });
-renderer.toneMapping = THREE.AgXToneMapping;
-renderer.toneMappingExposure = 1;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(...FOG);
-scene.fog = new THREE.FogExp2(new THREE.Color(...FOG), 0.045);
-const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 90),
-  hero = new THREE.Group();
-scene.add(hero);
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
-const mirror = new Mirror(renderer, scene);
-const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.13, 0.3, 1.7);
-{
-  const f = bloom.setSize.bind(bloom);
-  bloom.setSize = (w, h) => f(Math.round(w / 2), Math.round(h / 2));
-}
-const film = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uHit: { value: 0 } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float uT, uHit; varying vec2 vUv; float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)))*43758.5453); }
-  void main(){ vec2 d = vUv-.5; vec3 c = texture2D(tDiffuse, vUv).rgb; c = mix(c, c*c*(3.-2.*c), .38); c *= 1.-dot(d, d)*.95; c += (h(gl_FragCoord.xy+fract(uT)*97.)-.5)*.022; gl_FragColor = vec4(c, 1.); }`,
-});
-composer.addPass(new RenderPass(scene, camera));
-composer.addPass(bloom);
-composer.addPass(new OutputPass());
-composer.addPass(film);
-let ratio = Math.min(devicePixelRatio, 1.5);
-/** 그림판의 크기. k는 화면 한 칸에 그릴 점의 수 */
-function sizeTo(w, h, k = 1) {
-  renderer.setPixelRatio(k);
-  renderer.setSize(w, h, false);
-  composer.setPixelRatio(k);
-  composer.setSize(w, h);
-  mirror.resize(w * k, h * k);
-}
-function resize(snap = true) {
-  const w = innerWidth,
-    h = innerHeight;
-  sizeTo(w, h, ratio);
-  camera.aspect = w / h;
-  if (snap) lensTo(0);
-  else lens();
-}
-addEventListener('resize', () => resize());
-/** 화각과 인물이 놓일 자리. 값을 안 주면 지금 값을 다시 적는다 */
-const L_ = { fov: 38, x: 0, y: 0 };
-function lens(fov = L_.fov, x = L_.x, y = L_.y) {
-  Object.assign(L_, { fov, x, y });
-  camera.fov = fov;
-  camera.setViewOffset(innerWidth, innerHeight, x, y, innerWidth, innerHeight);
-  camera.updateProjectionMatrix();
-}
-/** 화면마다 정해 둔 화각으로 dt초만큼 다가간다. 0이면 바로 맞춘다 */
-function lensTo(dt) {
-  const w = innerWidth,
-    h = innerHeight,
-    fov = w < h ? view.fov * 1.26 : view.fov,
-    [x, y] = view.shift?.(w, h) ?? (w > h * 1.1 ? [w * 0.045, 0] : [0, h * 0.05]), // 단추와 목록이 가리지 않는 자리로 인물을 옮긴다
-    far = Math.abs(L_.fov - fov) + Math.abs(L_.x - x) + Math.abs(L_.y - y);
-  if (dt && !far) return;
-  const k = dt && far > 0.05 ? 1 - Math.exp(-3.5 * dt) : 1;
-  lens(lerp(L_.fov, fov, k), lerp(L_.x, x, k), lerp(L_.y, y, k));
-}
-
-// ───────── 빛: 인물을 비추는 빛은 카메라를 따라 돌아 어느 쪽에서 봐도 윤곽이 산다
-const rig = new THREE.Group();
-scene.add(rig);
-function dir(color, power, pos, map) {
-  const l = new THREE.DirectionalLight(new THREE.Color(...color), power);
-  l.position.set(...pos);
-  rig.add(l, l.target);
-  l.target.position.set(0, 1, 0);
-  if (map) {
-    l.castShadow = true;
-    l.shadow.mapSize.set(map, map);
-    Object.assign(l.shadow.camera, { left: -1.9, right: 1.9, top: 1.9, bottom: -1.9, near: 0.5, far: 12 });
-    l.shadow.bias = -0.0006;
-    l.shadow.normalBias = 0.012;
-    l.shadow.radius = 2.2;
-  }
-  return l;
-}
-const key = dir([0.98, 0.96, 0.94], 2.05, [-3.6, 3.6, 2.2], 2048),
-  moon = dir([0.55, 0.74, 1], 6.4, [3.0, 3.6, -2.6], 2048),
-  fireRim = dir([1, 0.45, 0.16], 2.2, [-3.4, 1.5, -2.2]),
-  low = dir([0.55, 0.7, 1], 0.34, [1.6, 0.5, 3]);
-const braziers = [0, 1, 2, 3].map(() => {
-  const l = new THREE.PointLight(new THREE.Color(1, 0.4, 0.11), 0, 9.5, 2);
-  scene.add(l);
-  return l;
-});
-const ember = new THREE.PointLight(new THREE.Color(1, 0.3, 0.07), 0.7, 6, 2),
-  blast = new THREE.PointLight(new THREE.Color(1, 0.33, 0.08), 0, 9, 1.6);
-const throneLight = new THREE.PointLight(new THREE.Color(1, 0.42, 0.14), 9, 9, 1.8);
-throneLight.position.set(0, 2.5, TZ - 5.3);
-scene.add(ember, blast, throneLight);
-// 지팡이 불: 그림자를 지워 주는 빛이 아니라 그림자를 만드는 빛
-const torch = new THREE.SpotLight(new THREE.Color(1, 0.4, 0.13), 1.05, 5, 1.12, 0.55, 2);
-torch.castShadow = true;
-torch.shadow.mapSize.set(1024, 1024);
-torch.shadow.camera.near = 0.2;
-torch.shadow.camera.far = 5;
-torch.shadow.bias = -0.0016;
-torch.shadow.normalBias = 0.01;
-torch.shadow.radius = 2.5;
-scene.add(torch, torch.target);
-const flash = { p: 0, d: 5, v: V3() };
 /** 번개는 화면에 보이는 창 너머에 치고, 창으로 드는 빛과 그림자는 달빛과 같은 쪽에서 온다 */
 const storm = new Storm({
     camera,
@@ -237,133 +44,7 @@ const storm = new Storm({
     soft: () => lessMotion.matches,
   }),
   statues = new Statues(scene);
-function flare(at, color, power, decay, vel) {
-  blast.position.copy(at);
-  tint(blast.color, color);
-  flash.p = power;
-  flash.d = decay;
-  flash.v.copy(vel || V3());
-}
-const FIRE = [1, 0.36, 0.09],
-  COLD = [0.35, 0.66, 1],
-  WITCHFIRE = [0.16, 0.92, 0.3];
-/** 불빛마다 원래 색을 적어 두고, 마법의 기운만큼 녹색으로 돌린다 */
-const warm = [
-  ...braziers.map((l) => [l.color, [1, 0.4, 0.11]]),
-  [ember.color, [1, 0.3, 0.07]],
-  [torch.color, [1, 0.4, 0.13]],
-  [throneLight.color, [1, 0.42, 0.14]],
-  [fireRim.color, [1, 0.45, 0.16]],
-];
-
-// ───────── 바닥: 구운 빛 + 인물 그림자 + 내려찍을 때 갈라진 틈의 불빛
-const floorU = { uHero: { value: V3() }, uFoe: { value: V3(0, 0, 1e3) }, uHit: { value: V3() }, uHitT: { value: 99 } };
-function floorMaterial(T) {
-  const m = new THREE.MeshStandardMaterial({
-    map: T.color,
-    roughnessMap: T.rough,
-    normalMap: T.normal,
-    lightMap: T.light,
-    lightMapIntensity: Math.PI * 1.0,
-    metalness: 0,
-    envMapIntensity: 0.55,
-  });
-  m.normalScale.set(0.9, 0.9);
-  m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, floorU, magicU, stormU, mirrorU);
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vWp;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvWp = (modelMatrix*vec4(transformed, 1.)).xyz;');
-    const L = C.lights_fragment_begin,
-      k = L.indexOf('#if ( NUM_DIR_LIGHTS > 0 )'),
-      a = L.slice(0, k),
-      b = L.slice(k).replace(
-        /RE_Direct\(\s*directLight[^;]*;/,
-        'heroShade = min(heroShade, dot(directLight.color, vec3(1.))/max(dot(directionalLight.color, vec3(1.)), 1e-4));',
-      );
-    s.fragmentShader = s.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-      varying vec3 vWp; uniform vec3 uHero, uFoe, uHit; uniform float uHitT; float heroShade = 1.; ${WITCH} ${STORM} ${MIRROR}`,
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        '#include <roughnessmap_fragment>\nroughnessFactor = max(roughnessFactor, .40);',
-      )
-      .replace('#include <lights_fragment_begin>', a + b)
-      .replace(
-        '#include <lights_fragment_end>',
-        `#include <lights_fragment_end>
-      { float d = distance(vWp.xz, uHero.xz), fd = distance(vWp.xz, uFoe.xz), k = mix(.30, 1., heroShade)*(1.-.5*exp(-d*d*5.))*(1.-uFoe.y*.78*exp(-fd*fd*1.25)); reflectedLight.indirectDiffuse = witch(reflectedLight.indirectDiffuse)*k*dawn(vWp.z); reflectedLight.directDiffuse *= k; reflectedLight.directSpecular *= mix(.5, 1., heroShade); reflectedLight.indirectSpecular *= mix(.4, 1., heroShade); }
-      if(uSky.x > .003){ vec3 N = normalize(mix(vec3(0., 1., 0.), inverseTransformDirection(normal, viewMatrix), .55)), R = reflect(normalize(vWp-cameraPosition), N); float s = mix(.15, 1., heroShade);
-        reflectedLight.directDiffuse += BRDF_Lambert(diffuseColor.rgb)*SKYC*uSky.x*(95.*uSkyL.y*panes(vWp, uSkyL, .09)*s+1.);
-        reflectedLight.directSpecular += SKYC*uSky.x*(.02+.4*pow(1.-max(R.y, 0.), 5.))*1.7*(1.-.8*roughnessFactor)*panes(vWp, R, .7)*s; }
-      if(uMirrorK > 0.){ vec3 V = normalize(cameraPosition-vWp), N = inverseTransformDirection(normal, viewMatrix); float near = min(distance(vWp.xz, uHero.xz), distance(vWp.xz, uFoe.xz)); // 발밑은 또렷하고 멀어질수록 번진다
-        vec4 m = mirrored(vWp, N.xz, roughnessFactor, clamp(near-.25, 0., 3.)); float a = min(m.a, 1.)*uMirrorK, gloss = 1.-.85*roughnessFactor;
-        reflectedLight.indirectSpecular *= 1.-.8*a; reflectedLight.directSpecular *= 1.-.5*a; reflectedLight.directSpecular += m.rgb*uMirrorK*gloss*(.08+1.05*pow(1.-max(V.y, 0.), 5.)); }`,
-      )
-      .replace(
-        '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>
-      if(uHitT < 3.5){ vec2 q = vWp.xz-uHit.xz; float r = length(q), an = atan(q.y, q.x), jag = sin(an*7.+sin(an*3.)*2.)*.5+sin(an*13.+r*5.)*.3+sin(an*23.-r*9.)*.2, ray = smoothstep(.16/(1.+r*1.4), 0., abs(fract(an*1.432+jag*.09+sin(r*5.)*.03)-.5)*max(r, .15)), grow = smoothstep(uHitT*9., uHitT*9.-.7, r), fade = exp(-uHitT*1.5)*smoothstep(2.6, .2, r); float wave = exp(-pow((r-uHitT*7.)*2.4, 2.))*exp(-uHitT*4.);
-        float dark = 1.-smoothstep(.0, .25, dot(diffuseColor.rgb, vec3(12.))); totalEmissiveRadiance += witch(vec3(1., .30, .05))*(ray*grow*fade*4.6+wave*(.3+dark)*.9+exp(-r*r*16.)*fade*2.6); }`,
-      );
-  };
-  return m;
-}
-const planeUV = (x0, x1, z0, z1, fu, fv) => {
-  const g = new THREE.BufferGeometry(),
-    P = [
-      [x0, z1],
-      [x1, z1],
-      [x1, z0],
-      [x0, z0],
-    ];
-  g.setAttribute(
-    'position',
-    new THREE.Float32BufferAttribute(
-      P.flatMap(([x, z]) => [x, 0, z]),
-      3,
-    ),
-  );
-  g.setAttribute(
-    'normal',
-    new THREE.Float32BufferAttribute(
-      P.flatMap(() => [0, 1, 0]),
-      3,
-    ),
-  );
-  g.setAttribute(
-    'uv',
-    new THREE.Float32BufferAttribute(
-      P.flatMap((p) => fu(...p)),
-      2,
-    ),
-  );
-  g.setAttribute(
-    'uv1',
-    new THREE.Float32BufferAttribute(
-      P.flatMap((p) => fv(...p)),
-      2,
-    ),
-  );
-  g.setIndex([0, 1, 2, 0, 2, 3]);
-  return g;
-};
-
-// ───────── 불꽃: 위로 찢어지며 올라가는 불. 늘 카메라를 본다
-const flameU = { uT: { value: 0 }, ...magicU };
-const flameMat = new THREE.ShaderMaterial({
-  uniforms: flameU,
-  transparent: true,
-  depthWrite: false,
-  blending: THREE.AdditiveBlending,
-  vertexShader: `uniform float uMg; uniform vec4 uDawn; varying vec2 vUv; varying float vS; varying float vF; void main(){ vUv = uv; vec4 c = modelMatrix*instanceMatrix*vec4(0., 0., 0., 1.); float on = smoothstep(uDawn.x-1.5, uDawn.x+1.5, c.z)*smoothstep(uDawn.w-1.5, uDawn.w+1.5, abs(c.z-uDawn.z)); vS = c.z*1.7+c.x; vec3 r = normalize(cross(vec3(0., 1., 0.), cameraPosition-c.xyz)); vec4 w = vec4(c.xyz+r*position.x*(.95+.25*uMg)+vec3(0., position.y*(1.15+.75*uMg)*on*(1.+.9*on*(1.-on)), 0.), 1.); vF = on*uDawn.y*exp(-pow(distance(w.xyz, cameraPosition)*.045, 2.)); gl_Position = projectionMatrix*viewMatrix*w; }`,
-  fragmentShader: `${WITCH} uniform float uT; varying vec2 vUv; varying float vS, vF; float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1)))*43758.5453); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1, 0)), f.x), mix(h(i+vec2(0, 1)), h(i+vec2(1, 1)), f.x), f.y); } float fb(vec2 p){ return n(p)*.55+n(p*2.1+3.)*.28+n(p*4.3+7.)*.17; }
-  void main(){ vec2 p = vec2((vUv.x-.5)*2., vUv.y); float t = uT*1.6+vS; p.x += (fb(vec2(p.x*1.5+vS, p.y*2.4-t*1.7))-.5)*.85*p.y; float w = mix(.72, .05, pow(p.y, .75)), b = 1.-smoothstep(w*.25, w, abs(p.x)), e = fb(vec2(p.x*3.4+vS*2., p.y*2.6-t*2.6)), k = b*smoothstep(p.y*1.0-.04, p.y*1.0+.30, e+.16*b)*smoothstep(0., .1, p.y); float e2 = fb(vec2(p.x*7.+vS, p.y*5.2-t*4.2)); vec3 c = mix(vec3(.95, .075, .006), vec3(1., .33, .05), smoothstep(.30, 1., k*(.55+.9*e2))); gl_FragColor = vec4(witch(c)*k*k*(.45+1.5*e2)*(2.1+.9*uMg)*vF, 1.); }`,
-});
-
+// ───────── 효과
 const sparks = new Sparks(scene),
   bolts = new Bolts(scene),
   coldBolts = new Bolts(scene, 7, 9),
@@ -374,42 +55,10 @@ const sparks = new Sparks(scene),
   circle = new Circle(scene),
   shards = new Shards(scene),
   ravens = new Ravens(scene),
+  trail = new Trail(scene),
   rnd = (a, b) => a + Math.random() * (b - a);
 
-// ───────── 베기 궤적
-const TR = 48,
-  tg = new THREE.BufferGeometry(),
-  tp = new Float32Array(TR * 6),
-  ta = new Float32Array(TR * 2),
-  hist = [];
-{
-  const ix = [];
-  for (let i = 0; i < TR - 1; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
-  tg.setIndex(ix);
-}
-tg.setAttribute('position', new THREE.BufferAttribute(tp, 3));
-tg.setAttribute('a', new THREE.BufferAttribute(ta, 1));
-const trail = new THREE.Mesh(
-  tg,
-  new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    uniforms: { ...magicU },
-    vertexShader:
-      'attribute float a; varying float vA; void main(){ vA = a; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.); }',
-    fragmentShader:
-      WITCH +
-      'varying float vA; void main(){ float k = clamp(vA, 0., 1.); gl_FragColor = vec4(witch(mix(vec3(1., .08, .01), vec3(1., .52, .18), k*k))*(k*k*k*.9+pow(k, 14.)*3.2), 1.); }',
-  }),
-);
-trail.frustumCulled = false;
-scene.add(trail);
-
 // ───────── 조작
-/** 지금 화면. tick이 있으면 조작 대신 그 화면이 매 프레임을 맡는다(views.js) */
-const view = { name: 'play', still: false, tick: null, near: 1.4, key: null, fov: 38 };
 const input = { keys: new Set(), joy: null },
   MAP = {
     ArrowUp: 'u',
@@ -489,58 +138,6 @@ $('snd').addEventListener('click', mute);
 $('mus').addEventListener('click', quiet);
 document.addEventListener('visibilitychange', () => sound.sleep(document.hidden));
 const { mark, unfold } = setupHud({ input, attack });
-const lessMotion = matchMedia('(prefers-reduced-motion: reduce)'); // 움직임 줄이기를 켠 사람에게는 화면을 흔들지 않는다
-const cam = {
-    occ: 1,
-    yaw: 0.42,
-    pitch: -0.12,
-    dist: 4.3,
-    dy: 0.42,
-    dp: -0.12,
-    dd: 4.3,
-    bob: 0,
-    bobV: 0,
-    at: V3(0, 1.2, 0),
-    free: 0,
-    shake: 0,
-    loom: 0,
-  },
-  ptr = new Map();
-let pinch = 0;
-$('c').addEventListener('pointerdown', (e) => {
-  ptr.set(e.pointerId, [e.clientX, e.clientY]);
-  $('c').setPointerCapture(e.pointerId);
-});
-$('c').addEventListener('pointermove', (e) => {
-  const q = ptr.get(e.pointerId);
-  if (!q) return;
-  if (ptr.size === 1) {
-    cam.dy -= (e.clientX - q[0]) * 0.0055;
-    cam.dp = clamp(cam.dp + (e.clientY - q[1]) * 0.004, -0.26, 1.1);
-    cam.free = 1.6;
-  }
-  ptr.set(e.pointerId, [e.clientX, e.clientY]);
-  if (ptr.size === 2) {
-    const [a, b] = [...ptr.values()],
-      d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-    if (pinch) cam.dd = clamp((cam.dd * pinch) / d, view.near, 7);
-    pinch = d;
-  }
-});
-for (const n of ['pointerup', 'pointercancel'])
-  $('c').addEventListener(n, (e) => {
-    ptr.delete(e.pointerId);
-    pinch = 0;
-  });
-$('c').addEventListener(
-  'wheel',
-  (e) => {
-    e.preventDefault();
-    cam.dd = clamp(cam.dd * Math.exp(e.deltaY * 0.0012), view.near, 7);
-  },
-  { passive: false },
-);
-
 // ───────── 동작
 const S = {
   fl: false, // 떠 있는가
@@ -686,7 +283,7 @@ function attack(n, as) {
   if (S.fl && !AIR.has(n)) S.fl = false;
   S.att?.voice.forEach((v) => v?.stop());
   S.att = S.sit ? fromSeat(n) : begin(n);
-  hist.length = 0;
+  trail.cut();
 }
 /** 석상에게 맞는다. 맞을 수 없는 때면 false. lead는 닿기까지 남은 시간 */
 function struck(n, { from, at, far, lead }) {
@@ -701,7 +298,7 @@ function struck(n, { from, at, far, lead }) {
   S.next = null;
   S.att?.voice.forEach((v) => v?.stop());
   S.att = Object.assign(begin(n, 0.4 - lead), { from: far ? from.clone() : at.clone(), melee: !far });
-  hist.length = 0;
+  trail.cut();
   return true;
 }
 /** 동작 하나를 t초부터 시작할 때 필요한 값. loud면 소리도 맞춰 튼다 */
@@ -1211,116 +808,10 @@ function during(A, dt) {
     cam.shake = Math.max(cam.shake, 0.45);
   }
 }
-// ───────── 발: 계단에서는 높이에 맞춰 무릎을 굽히고, 닿는 때마다 소리를 낸다
-const zone = (x, z) => {
-    const y = TZ - z;
-    return Math.abs(x) < 3.15 && y > 4.38 ? (y > 5.54 ? 0.64 : y > 5.16 ? 0.48 : y > 4.78 ? 0.32 : 0.16) : 0;
-  },
-  dip = (z) => 0.045 * smoothstep(TZ - z, 3.2, 4.3) * (1 - smoothstep(TZ - z, 5.35, 6.15)),
-  slope = (z) => clamp((TZ - z - 4.2) / 1.5, 0, 1) * 0.64 - dip(z),
-  contact = {};
-const qa = new THREE.Quaternion(),
-  qb = new THREE.Quaternion(),
-  qc = new THREE.Quaternion(),
-  qd = new THREE.Quaternion(),
-  pa = V3(),
-  pb = V3(),
-  pc = V3(),
-  pt = V3(),
-  e1 = V3(),
-  e2 = V3(),
-  e3 = V3(),
-  ac = (x) => Math.acos(clamp(x, -1, 1));
-function legs(dt, w, sp) {
-  // sp: 멈춰 서 있을 때 두 발을 바깥으로 벌리는 거리
-  const lx = Math.cos(S.head),
-    lz = -Math.sin(S.head);
-  ['L', 'R'].forEach((k, i) => {
-    const a = bones['Thigh' + k],
-      b = bones['Shin' + k],
-      c = bones['Foot' + k];
-    c.getWorldPosition(pc);
-    const fx = Math.sin(S.head) * 0.1,
-      fz = Math.cos(S.head) * 0.1,
-      want = (Math.max(zone(pc.x + fx * 2.6, pc.z + fz * 2.6), zone(pc.x - fx * 0.6, pc.z - fz * 0.6)) - hero.position.y) * w;
-    S.yv[i] = damp(S.yv[i], clamp((want - S.y[i]) * 20, -1.1, 1.9), 28, dt);
-    S.y[i] += S.yv[i] * dt;
-    const dy = S.y[i];
-    if (Math.abs(dy) < 0.002 && sp < 0.002) return;
-    a.getWorldPosition(pa);
-    b.getWorldPosition(pb);
-    pt.copy(pc);
-    pt.y += dy;
-    pt.x += lx * (i ? -sp : sp);
-    pt.z += lz * (i ? -sp : sp);
-    const ab = pa.distanceTo(pb),
-      cb = pc.distanceTo(pb),
-      top = ab + cb - 0.002,
-      d0 = Math.min(pa.distanceTo(pc), top),
-      d1 = pa.distanceTo(pt),
-      lim = Math.max(top - 0.03, d0),
-      at = d1 <= lim ? Math.max(d1, 0.05) : lim + (top - lim) * (1 - Math.exp((lim - d1) / Math.max(top - lim, 1e-4)));
-    e1.copy(pc).sub(pa).normalize();
-    e2.copy(pb).sub(pa).normalize();
-    e3.copy(pt).sub(pa).normalize();
-    const k0 = ac(e1.dot(e2)),
-      h = ac(e1.dot(e3)),
-      k1 = ac((ab * ab + at * at - cb * cb) / (2 * ab * at));
-    const ax = V3().crossVectors(e1, e2);
-    if (ax.lengthSq() < 1e-6) return;
-    ax.normalize();
-    const ay = V3().crossVectors(e1, e3);
-    ay.lengthSq() > 1e-9 && ay.normalize();
-    const m0 = ac(V3().copy(pa).sub(pb).normalize().dot(V3().copy(pc).sub(pb).normalize())),
-      m1 = ac((ab * ab + cb * cb - at * at) / (2 * ab * cb));
-    c.getWorldQuaternion(qd);
-    a.getWorldQuaternion(qa).invert();
-    b.getWorldQuaternion(qb).invert();
-    a.quaternion.multiply(qc.setFromAxisAngle(ax.clone().applyQuaternion(qa), k1 - k0));
-    if (ay.lengthSq() > 0.5)
-      a.quaternion.multiply(qc.setFromAxisAngle(ay.applyQuaternion(qa).applyQuaternion(qc.clone().invert()), h));
-    b.quaternion.multiply(qc.setFromAxisAngle(ax.applyQuaternion(qb), m1 - m0));
-    a.updateMatrixWorld(true);
-    b.getWorldQuaternion(qb).invert();
-    c.quaternion.copy(qb.multiply(qd));
-    c.updateMatrixWorld(true);
-  });
-}
+/** 걷기와 뛰기에서 두 발이 땅에 닿는 때(0~1) */
+const contact = {};
 
-const solids = (z, f) => {
-  const k = Math.round(z / 5) * 5;
-  for (const o of [-5, 0, 5]) for (const x of [-4.5, 4.5]) f(x, k + o, 0.72);
-  for (const [x, off] of [
-    [-3.35, -2.5],
-    [3.35, -7.5],
-  ])
-    f(x, off - Math.round((off - z) / BAY) * BAY, 0.5);
-};
-const boxes = [
-  [-5.7, -2.75, 6.2, 9.3],
-  [2.75, 5.7, 6.2, 9.3],
-  [-3.2, -1.0, 4.3, 12],
-  [1.0, 3.2, 4.3, 12],
-  [-1.1, 1.1, 6.72, 12],
-];
-function wallThrone(P) {
-  const R = 0.4;
-  pushOut(P, R, boxes);
-  P.z = Math.max(P.z, TZ - 10.7);
-}
-function pushOut(P, R, list) {
-  for (const [x0, x1, a, b] of list) {
-    const y = TZ - P.z;
-    if (P.x > x0 - R && P.x < x1 + R && y > a - R && y < b + R) {
-      const c = [P.x - x0 + R, x1 + R - P.x, y - a + R, b + R - y],
-        k = c.indexOf(Math.min(...c));
-      if (k === 0) P.x = x0 - R;
-      else if (k === 1) P.x = x1 + R;
-      else if (k === 2) P.z = TZ - a + R;
-      else P.z = TZ - b - R;
-    }
-  }
-}
+// ───────── 한 장면씩 나아가기
 function tick(dt) {
   if (view.tick) return view.tick(dt);
   view.pre?.(dt);
@@ -1714,7 +1205,7 @@ function finish(dt, { want, busy, bk, still, Q, diff, wm, bw, us, g, aw, tw, sw_
   const wide = (1 - wm) * (1 - bw) * (1 - tw) * (1 - sw_) * (1 - S.flW);
   hero.position.y -= 0.013 * wide;
   hero.updateMatrixWorld(true);
-  legs(dt, (1 - sw_) * (1 - S.flW), 0.055 * wide);
+  legs(S, hero, bones, dt, (1 - sw_) * (1 - S.flW), 0.055 * wide);
   oldTip.copy(tip);
   tip.copy(tipL).applyMatrix4(bones['HandR'].matrixWorld);
   mid.copy(midL).applyMatrix4(bones['HandR'].matrixWorld);
@@ -1785,121 +1276,16 @@ function finish(dt, { want, busy, bk, still, Q, diff, wm, bw, us, g, aw, tw, sw_
   coldBolts.step(dt, coldBolts.t > 0 ? hitAt(S.att && HITS[S.att.n] ? S.att.n : '피격', V3()) : null, camera.position);
   hand(v2);
   sparks.step(dt, S.t, hero.position, v2, (2 * Math.tan((camera.fov * Math.PI) / 360)) / innerHeight);
-  hist.unshift([mid.clone(), tip.clone(), S.att?.n === '베기' ? smoothstep(sp, 3, 8) : 0, S.t]);
-  if (hist.length > TR) hist.pop();
-  for (let i = 0; i < TR; i++) {
-    const h = hist[Math.min(i, hist.length - 1)];
-    h[0].toArray(tp, i * 6);
-    h[1].toArray(tp, i * 6 + 3);
-    const a = h[2] * Math.pow(Math.max(0, 1 - (S.t - h[3]) / 0.26), 1.5);
-    ta[i * 2] = 0;
-    ta[i * 2 + 1] = a;
-  }
-  tg.attributes.position.needsUpdate = tg.attributes.a.needsUpdate = true;
-  (view.aim || aimCamera)(cdt, { want, busy, bk, Q, us, sw_, ix, iy });
+  trail.step(mid, tip, S.att?.n === '베기' ? smoothstep(sp, 3, 8) : 0, S.t);
+  (view.aim || aimCamera)(cdt, { want, busy, bk, Q, us, sw_, ix, iy }, S, duel);
   lights(cdt);
-}
-function aimCamera(dt, { want, busy, bk, Q, us, sw_, ix, iy }) {
-  // 카메라: 걷는 동안 천천히 등 뒤로 돌아온다
-  cam.bobV += (-190 * cam.bob - 17 * cam.bobV) * dt;
-  cam.bob += cam.bobV * dt;
-  cam.free = Math.max(0, cam.free - dt);
-  if (want && !busy && !cam.free && !ptr.size && Q?.m !== 'turn' && !duel?.target(20))
-    cam.dy += Math.sin(wrap(S.head + Math.PI - cam.dy)) * 1.05 * dt * clamp(S.v / WALK.v, 0, 1);
-  if (want && !busy && !cam.free && !ptr.size && iy < -0.6 && Math.abs(ix) < 0.3 && !duel?.target(20)) {
-    const e = wrap(Math.round(cam.dy / Math.PI) * Math.PI - cam.dy);
-    if (Math.abs(e) < 0.75) cam.dy += e * 1.1 * dt * clamp(S.v / WALK.v, 0, 1.6);
-  }
-  const foe = !cam.free && !ptr.size && duel?.target(20);
-  if (foe) {
-    // 싸우는 동안에는 주인의 등 뒤에서 석상이 함께 보이게 돈다
-    const d = foe.root.position.distanceTo(hero.position),
-      side = lerp(0.1, 0.183, smoothstep(camera.aspect, 0.5, 1.3)), // 석상이 화면 가운데에서 비켜서는 각. 좁은 화면일수록 작게
-      to = wrap(duel.bearing() + Math.PI + clamp((side * (cam.dist + d)) / Math.max(d, 1), 0.12, 0.5) - cam.dy);
-    cam.dy += clamp(to * 2.2, -1.9, 1.9) * dt * smoothstep(Math.abs(to), 0.04, 0.35);
-  }
-  if (bk && !cam.free && !ptr.size && Math.cos(S.head + Math.PI - cam.dy) > 0)
-    cam.dy += Math.sin(wrap(S.head + Math.PI - cam.dy)) * 0.9 * dt;
-  cam.dp = want && !cam.free && !ptr.size ? damp(cam.dp, -0.1, 0.8, dt) : cam.dp;
-  const dy = wrap(cam.dy - cam.yaw);
-  cam.yaw += dy * (1 - Math.exp(-14 * dt));
-  cam.pitch = damp(cam.pitch, cam.dp, 12, dt);
-  cam.loom = damp(cam.loom, duel?.loom ?? 0, 1.8, dt);
-  cam.dist = damp(cam.dist, cam.dd * (1 + 0.2 * us + 0.1 * cam.loom), 5, dt);
-  cam.shake = Math.max(0, cam.shake - dt * 2.4);
-  v1.copy(hero.position);
-  v1.y += lerp(lerp(1.66, 1.34, sw_), lerp(1.13, 1.25, sw_), smoothstep(cam.dist, 1.45, 4.1)) + cam.bob + 0.5 * cam.loom;
-  v1.z -= 0.3 * sw_;
-  cam.at.lerp(v1, 1 - Math.exp(-9 * dt));
-  const cp = Math.cos(cam.pitch),
-    sh = lessMotion.matches ? 0 : cam.shake * cam.shake * 0.05;
-  let far = 1;
-  {
-    const ex = Math.sin(cam.yaw) * cp * cam.dist,
-      ez = Math.cos(cam.yaw) * cp * cam.dist,
-      a = ex * ex + ez * ez;
-    const wall = 7.7,
-      zb = Math.abs(cam.at.x + ex) < 5.7 && TZ - cam.at.z < 6.1 ? TZ - 6.15 : TZ - 10.8;
-    if (cam.at.z + ez < zb && ez < 0) far = Math.min(far, Math.max((zb - cam.at.z) / ez, 0.1));
-    if (Math.abs(cam.at.x + ex) > wall) far = Math.min(far, (wall - Math.sign(ex) * cam.at.x) / Math.abs(ex));
-    const l = Math.sqrt(a) + 1e-6,
-      ux = ex / l,
-      uz = ez / l,
-      hide = (x, z, r) => {
-        const fx = x - cam.at.x,
-          fz = z - cam.at.z,
-          R = Math.min(r + 0.22, Math.hypot(fx, fz) - 0.03),
-          tc = fx * ux + fz * uz;
-        if (tc <= 0) return;
-        const dp = Math.abs(fx * uz - fz * ux),
-          m = 0.5 * smoothstep(tc, 0.3, 2.2) + 1e-3;
-        if (dp < R + m)
-          far = Math.min(
-            far,
-            lerp(clamp((tc - Math.sqrt(Math.max(R * R - dp * dp, 0))) / l, 0.08, 1), 1, smoothstep(dp, R, R + m)),
-          );
-      }; // 가려지기 조금 전부터 미리 다가가 갑자기 튀지 않는다
-    for (const z of [cam.at.z, cam.at.z + ez])
-      solids(z, (x, sz, r) => {
-        if (r >= 0.6) hide(x, sz, r);
-      });
-    for (const x of [-4.22, 4.22]) hide(x, TZ - 7.75, 1.75);
-  }
-  cam.occ = far < cam.occ ? damp(cam.occ, far, 22, dt) : damp(cam.occ, far, 2.5, dt);
-  cam.dist0 = cam.dist * Math.max(cam.occ, 0.3);
-  camera.position.set(
-    cam.at.x + Math.sin(cam.yaw) * cp * cam.dist0,
-    Math.max(cam.at.y + Math.sin(cam.pitch) * cam.dist0, 0.22),
-    cam.at.z + Math.cos(cam.yaw) * cp * cam.dist0,
-  );
-  {
-    const c = camera.position;
-    solids(c.z, (x, z, r) => {
-      if (r < 0.6 && c.y > 1.9) return;
-      const dx = c.x - x,
-        dz = c.z - z,
-        d = Math.hypot(dx, dz),
-        R = r + 0.08;
-      if (d < R && d > 1e-3) {
-        c.x = x + (dx / d) * R;
-        c.z = z + (dz / d) * R;
-      }
-    });
-    c.y = Math.max(c.y, Math.abs(c.x) < 3.4 ? clamp((TZ - c.z - 3.9) / 1.4, 0, 1) * 0.64 + 0.26 : 0);
-    if (c.y < 6.5) pushOut(c, 0.06, boxes.slice(0, 2));
-    c.x = clamp(c.x, -8.2, 8.2);
-    c.z = Math.max(c.z, TZ - 11.1);
-  }
-  camera.position.x += Math.sin(S.t * 71) * sh;
-  camera.position.y += Math.sin(S.t * 93 + 1) * sh;
-  camera.lookAt(cam.at);
 }
 /** 무대 불: 방(front까지 켜짐), 창밖 달빛, 인물, 눈빛, 석상 눈(guard)의 밝기. 전시 화면만 바꾸고, 나가면 천천히 1로 돌아온다 */
 const stage = { front: -1e3, room: 1, win: 1, body: 1, eye: 1, turn: 0, key: 1, moon: 1, fire: 1, guard: 1 };
 function setStage() {
   magicU.uDawn.value.set(stage.front, stage.room, hush.z, hush.r);
   scene.environmentIntensity = 1.3 * stage.body + 0.3 * storm.p;
-  scene.fog.color.setRGB(...FOG).multiplyScalar(stage.win + 0.55 * storm.p);
+  scene.fog.color.setRGB(...screen.FOG).multiplyScalar(stage.win + 0.55 * storm.p);
   if (view.name !== 'model') scene.background.copy(scene.fog.color);
 }
 function lights(dt) {
@@ -1979,42 +1365,7 @@ function thud(i, power) {
   cam.bobV -= 0.055 * power;
   S.sway.bv += 0.05 * power;
 }
-let bays = [],
-  bayAt = 1e9,
-  flames,
-  censers;
-const panes = [],
-  dur = (n) => motion.dur(n);
-const m4 = new THREE.Matrix4();
-function placeBays(z) {
-  const k = Math.round(-z / BAY - 0.5);
-  if (k === bayAt) return;
-  bayAt = k;
-  const n = 9,
-    none = m4.clone().makeScale(0, 0, 0),
-    gone = m4.clone().makeTranslation(0, -60, 0); // 불꽃은 크기를 안 보므로 땅 밑으로 치운다
-  for (const [b, last] of bays) {
-    for (let i = 0; i < n; i++) {
-      const o = -(k + i - 4) * BAY;
-      b.setMatrixAt(i, o < TZ + (last ? 0 : 1) ? none : m4.makeTranslation(0, 0, o));
-    }
-    b.instanceMatrix.needsUpdate = true;
-  }
-  for (let i = 0; i < n; i++) {
-    const o = -(k + i - 4) * BAY;
-    flames.setMatrixAt(i * 2, o < TZ ? gone : m4.makeTranslation(-3.35, 1.18, o - 2.5));
-    flames.setMatrixAt(i * 2 + 1, o < TZ ? gone : m4.makeTranslation(3.35, 1.18, o - 7.5));
-    censers.setMatrixAt(i * 2, o < TZ ? gone : m4.makeTranslation(-2.5, 12.1, o - 7.5));
-    censers.setMatrixAt(i * 2 + 1, o < TZ ? gone : m4.makeTranslation(2.5, 12.1, o - 2.5));
-  }
-  censers.instanceMatrix.needsUpdate = true;
-  for (const [i, x] of [
-    [18, -1.65],
-    [19, 1.65],
-  ])
-    flames.setMatrixAt(i, m4.makeTranslation(x, 1.8, TZ - 6.32));
-  flames.instanceMatrix.needsUpdate = true;
-}
+const dur = (n) => motion.dur(n);
 let butt = () => tip;
 
 // ───────── 준비
@@ -2070,100 +1421,15 @@ async function load() {
     skinU.uTx.value,
     braziers.map((b) => b.position),
   );
-  // 인물 재질
-  const mats = {};
-  ['A', 'B', 'C'].forEach((k, i) => {
-    const [map, orm, normalMap] = tx.slice(i * 3, i * 3 + 3);
-    mats[k] = new THREE.MeshStandardMaterial({
-      map,
-      aoMap: orm,
-      roughnessMap: orm,
-      metalnessMap: k === 'C' ? null : orm,
-      metalness: k === 'C' ? 0 : 1,
-      roughness: 1,
-      normalMap,
-      aoMapIntensity: 0.8,
-    });
-  });
-  Object.assign(mats.C, { alphaTest: 0.5, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
-  mats['눈'] = glow.eye = new THREE.MeshStandardMaterial({
-    color: 0,
-    emissive: new THREE.Color(1, 0.085, 0.004),
-    emissiveIntensity: 1.5,
-  });
-  mats['불씨'] = glow.ember = new THREE.MeshStandardMaterial({
-    color: 0x120804,
-    emissive: new THREE.Color(1, 0.26, 0.05),
-    emissiveIntensity: 7,
-  });
-  const clothOn = (o, k, data, weights) => {
-      const b = new Cloth(renderer, o.geometry, data, weights),
-        D = { BLENDED: 1, ...(k ? { CAPE: k.toFixed(2) } : {}) },
-        on = (s) => Object.assign(s.uniforms, capeU, b.uniforms),
-        m = mats.C.clone(),
-        d = new THREE.MeshDepthMaterial({ map: mats.C.map, alphaTest: 0.5, side: THREE.DoubleSide });
-      blends.push(b);
-      m.defines = { ...m.defines, ...D, PARTS: 1 }; // clone은 defines를 옮기지 않는다
-      d.defines = D;
-      m.onBeforeCompile = on;
-      dress(m, 'cloth', { hood: k === 1 });
-      d.onBeforeCompile = on;
-      o.material = m;
-      o.customDepthMaterial = d;
-    },
-    sway = { 망토: 1, 자락: 0.4, 치마: 0 };
-  for (const k in mats) mats[k].defines = { ...mats[k].defines, PARTS: 1 };
-  mats['불씨'].onBeforeCompile = (s) => Object.assign(s.uniforms, partU);
-  eyes(mats['눈']);
-  dress(mats.A, 'metal', { mask: true });
-  dress(mats.B, 'metal');
-  mats.A.normalScale.set(0.62, 0.62);
-  mats.B.normalScale.set(0.62, 0.62);
-  dress(mats.C, 'cloth');
-  // 뼈대와 몸
-  const body = new THREE.Group();
-  body.add(H.bones[0]);
-  body.updateMatrixWorld(true);
-  const skeleton = new THREE.Skeleton(H.bones),
-    sk = [],
-    from = {};
-  bones = Object.fromEntries(H.bones.map((b) => [b.name, b]));
+  const body = buildBody(H, tx, capeU),
+    { skeleton, sk } = body;
+  ({ bones, shapes, grip, tipL, midL } = body);
+  glow.eye = body.eye;
+  glow.ember = body.ember;
+  glowMesh = body.emberMesh;
+  caster.push(...body.caster);
   seams = new Seams(sparks, bones);
   setLeak(H.parts);
-  let at = 0;
-  for (const n of H.order) {
-    from[n] = at;
-    at += H.meshes.find((m) => m.name === n).targets;
-  }
-  from['자락'] = from['치마']; // 치마와 자락은 같은 세기로 움직인다
-  let emb;
-  for (const { name, parts, cloth, targets } of H.meshes) {
-    const weights = targets && (cloth ? new Float32Array(targets) : null);
-    for (const { mat, geometry } of parts) {
-      const o = new THREE.SkinnedMesh(geometry, mats[mat]);
-      o.name = name;
-      if (name === '쇠A') {
-        const { skinIndex: a, skinWeight: b, position: p } = geometry.attributes,
-          h = H.bones.indexOf(bones.HandR),
-          st = new Uint8Array(p.count);
-        for (let i = 0; i < st.length; i++)
-          for (let k = 0; k < 4; k++) if (a.array[i * 4 + k] === h && b.array[i * 4 + k] > 229) st[i] = 1;
-        geometry.setAttribute('aSt', new THREE.BufferAttribute(st, 1));
-      }
-      if (mat === '불씨') emb = glowMesh = o;
-      if (cloth) clothOn(o, sway[name], cloth, weights);
-      if (targets) shapes.push([cloth ? weights : o.morphTargetInfluences, from[name]]);
-      if (name === '장갑') grip = { w: o.morphTargetInfluences };
-      o.castShadow = mat !== '불씨' && mat !== '눈';
-      if (o.castShadow) caster.push(o);
-      o.receiveShadow = true;
-      o.frustumCulled = false;
-      o.bind(skeleton, new THREE.Matrix4());
-      sk.push(o);
-      body.add(o);
-    }
-  }
-  hero.add(body);
   {
     // 앉으면 가슴이 기울어 같은 팔 동작도 아래로 처진다. 주먹을 쥐는 순간의 팔이 서 있을 때와 같은 쪽을 보게 할 회전
     const chest = (n, t) => {
@@ -2177,35 +1443,9 @@ async function load() {
     motion.leftTurn = [motion.left[1], c.clone().invert().multiply(sit.invert()).multiply(stand).multiply(c)];
   }
   hero.updateMatrixWorld(true);
-  patchSkeleton(skeleton, sk[0]);
-  // 지팡이 끝: 불씨가 있는 자리를 오른손 뼈 기준으로 적어 둔다
-  const S0 = emb.skeleton,
-    hi = S0.bones.indexOf(bones['HandR']),
-    P = emb.geometry.attributes.position,
-    box = new THREE.Box3(),
-    ix = emb.geometry.index;
-  for (let i = 0; i < ix.count; i++) box.expandByPoint(v1.fromBufferAttribute(P, ix.getX(i)));
-  tipL = box.getCenter(V3()).applyMatrix4(S0.boneInverses[hi]);
-  const inA = sk.find((o) => o.geometry.attributes.position === P && o !== emb && o.material === mats.A),
-    far = V3();
-  let fd = 0;
-  const sIdx = inA.geometry.attributes.skinIndex,
-    sW = inA.geometry.attributes.skinWeight;
-  for (let i = 0; i < P.count; i += 3)
-    if (sIdx.getX(i) === hi && sW.getX(i) > 0.95) {
-      v1.fromBufferAttribute(P, i).applyMatrix4(S0.boneInverses[hi]);
-      const d = v1.distanceTo(tipL);
-      if (d > fd) {
-        fd = d;
-        far.copy(v1);
-      }
-    }
-  midL = tipL.clone().lerp(far, 0.26);
-  const bw = V3();
-  butt = () => bw.copy(far).applyMatrix4(bones['HandR'].matrixWorld).setY(0);
-  const hd = S0.bones.indexOf(bones['Head']),
-    hInv = S0.boneInverses[hd];
-  mouthAt = () => mouth.multiplyMatrices(bones['Head'].matrixWorld, hInv);
+  const end = V3();
+  butt = () => end.copy(body.endL).applyMatrix4(bones['HandR'].matrixWorld).setY(0);
+  mouthAt = () => mouth.multiplyMatrices(bones['Head'].matrixWorld, body.headInv);
   for (const n in clips) if (!clips[n].loop) clips[n].span = motion.span(n);
   const feet = () => {
     hero.updateMatrixWorld(true);
@@ -2249,124 +1489,7 @@ async function load() {
     });
   }
   // 성
-  const [lit, wl, wr, fc, fr, fnm, fli, tlit, elit, efl, wbig] = tx.slice(9);
-  hall.scene.updateMatrixWorld(true);
-  const NOISE = `#include <common>
-    float wh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1)))*43758.5453); } float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(wh(i), wh(i+vec2(1, 0)), f.x), mix(wh(i+vec2(0, 1)), wh(i+vec2(1, 1)), f.x), f.y); } varying vec3 vWq; uniform vec3 uHero; ${WITCH} ${STORM}`;
-  /** 구운 빛을 그대로 쓰는 돌. shade면 인물 발밑을 어둡게 한다 */
-  const stone = (map, gain, floorLevel = 0, amb = 1, flags = false) => {
-    const m = new THREE.MeshBasicMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide });
-    m.customProgramCacheKey = () => 'stone' + gain + floorLevel + amb + flags;
-    m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, magicU, windU, stormU, { uHero: floorU.uHero });
-      s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vWq;' + (flags ? FLAG_PARS : ''))
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (flags ? FLAG_MOVE : ''))
-        .replace(
-          '#include <project_vertex>',
-          `#include <project_vertex>
-    { vec4 w = vec4(transformed, 1.);
-    #ifdef USE_INSTANCING
-    w = instanceMatrix*w;
-    #endif
-    vWq = (modelMatrix*w).xyz; }`,
-        );
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', NOISE).replace(
-        '#include <map_fragment>',
-        `{ vec4 t = texture2D(map, vMapUv); vec2 g = vMapUv*900.; float n = wn(g)*.5+wn(g*2.3)*.3+wn(g*5.1)*.2; vec3 c = pow(t.rgb, vec3(3.5))*4.*${gain.toFixed(2)}*(.72+.56*n)+vec3(.0050, .0078, .0110)*${amb.toFixed(2)}*(.45+1.1*n);
-    ${floorLevel ? 'if(vWq.y < .8 && uHero.y > .01){ vec2 d = vWq.xz-uHero.xz; c *= 1.-.62*exp(-dot(d, d)*4.5); }' : ''} c = witch(c)*dawn(vWq.z);
-    if(uSky.x > .003){ vec3 N = cross(dFdx(vWq), dFdy(vWq)); N *= sign(dot(N, cameraPosition-vWq))/max(length(N), 1e-9); float k = dot(N, uSkyL); if(k > .02) k *= panes(vWq+N*.03, uSkyL, .09); c += pow(t.rgb, vec3(1.6))*(.7+.6*n)*SKYC*uSky.x*(.20+5.5*max(k, 0.)); }
-    diffuseColor = vec4(c, t.a); }`,
-      );
-    };
-    return m;
-  };
-  const still = (o, z = TZ) => {
-    o.position.z = z;
-    o.updateMatrixWorld(true);
-    scene.add(o);
-    return o;
-  };
-  hall.scene.traverse((o) => {
-    if (o.isMesh) {
-      markFlags(o.geometry);
-      const m = new THREE.InstancedMesh(o.geometry, stone(lit, 2.7, 0, 1, true), 9);
-      m.frustumCulled = false;
-      bays.push([m, false]);
-      still(new THREE.Mesh(o.geometry, stone(elit, 2.4, 0, 1, true)));
-    }
-  });
-  thr.scene.traverse((o) => {
-    if (o.isMesh) still(new THREE.Mesh(o.geometry, stone(tlit, 1.7, 1, 0.8)));
-  });
-  {
-    const m = skyGlass(wbig);
-    panes.push([m, 2.6]);
-    const w = new THREE.Mesh(new THREE.PlaneGeometry(6.9, 10.5), m);
-    w.position.y = 7.2;
-    still(w, TZ - 12.08);
-  }
-  for (const [t, x] of [
-    [wl, -8.78],
-    [wr, 8.78],
-  ]) {
-    const g = new THREE.PlaneGeometry(BAY, 6.1);
-    g.rotateY(x < 0 ? Math.PI / 2 : -Math.PI / 2);
-    const uv = g.attributes.uv,
-      p = g.attributes.position;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5 - p.getZ(i) / BAY, 0.5 + p.getY(i) / 6.1);
-    g.translate(x, 4.95, -BAY / 2);
-    const mt = skyGlass(t, THREE.DoubleSide);
-    panes.push([mt, 3.6]);
-    const m = new THREE.InstancedMesh(g, mt, 9);
-    m.frustumCulled = false;
-    bays.push([m, true]);
-  }
-  {
-    const g = new THREE.ShapeGeometry(
-      [-2.5, -7.5].map((z) => {
-        const h = new THREE.Shape(),
-          y = 6.1,
-          r = 1.377,
-          o = 0.577,
-          t = Math.acos(o / r);
-        h.moveTo(z - 1.15, y);
-        h.lineTo(z - 1.15, 7.6);
-        h.lineTo(z + 1.15, 7.6);
-        h.lineTo(z + 1.15, y);
-        h.lineTo(z + r - o, y);
-        h.absarc(z - o, y, r, 0, t, false);
-        h.absarc(z + o, y, r, Math.PI - t, Math.PI, false);
-        return h;
-      }),
-      10,
-    );
-    g.rotateY(-Math.PI / 2);
-    g.translate(-8.34, 0, 0); // 그늘쪽 벽은 창 구멍 위가 네모라, 아치 밖 모서리를 막는다
-    const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0x0a0f16, side: THREE.DoubleSide }), 9);
-    m.frustumCulled = false;
-    bays.push([m, true]);
-  }
-  censers = makeCensers(18);
-  bays.forEach(([b]) => scene.add(b));
-  scene.add(censers);
-  const fg = new THREE.PlaneGeometry(1, 1);
-  fg.translate(0, 0.5, 0);
-  flames = new THREE.InstancedMesh(fg, flameMat, 20);
-  flames.frustumCulled = false;
-  scene.add(flames);
-  fli.channel = efl.channel = 1;
-  const ground = (z0, z1, light, fv) => {
-    const m = new THREE.Mesh(
-      planeUV(-8.6, 8.6, z0, z1, (x, z) => [(x + 8.6) / 17.2, (-z + 20) / FLOOR_L], fv),
-      floorMaterial({ color: fc, rough: fr, normal: fnm, light }),
-    );
-    m.receiveShadow = true;
-    m.frustumCulled = false;
-    scene.add(m);
-  };
-  ground(TZ + 10, 440, fli, (x, z) => [(x + 8.6) / 17.2, -z / BAY]);
-  ground(TZ - 12, TZ + 10, efl, (x, z) => [(x + 8.6) / 17.2, (TZ - z + 10) / 22]);
+  const flames = buildHall(hall, thr, tx.slice(9));
   hero.position.set(0, 0, -11);
   const say = (n, o) => sound.play(n, o);
   duel = new Duel(
@@ -2375,44 +1498,15 @@ async function load() {
       bones: H.bones,
       nw: H.nw,
       inverses: skeleton.boneInverses,
-      butt: far.clone(),
+      butt: body.endL.clone(),
       sound: say,
       contact: () => contact['걷기'],
       witch: () => S.mg > 0.5,
       open: () => ready && view.name === 'play',
       stop: (t) => (S.stop = Math.max(S.stop, t)),
       shake: (k, at) => (cam.shake = Math.max(cam.shake, k * clamp(1.25 - at.distanceTo(hero.position) / 14, 0, 1))),
-      collide(p, r) {
-        solids(p.z, (x, z, q) => {
-          const dx = p.x - x,
-            dz = p.z - z,
-            d = Math.hypot(dx, dz),
-            R = q + r;
-          if (d < R && d > 1e-4) {
-            p.x = x + (dx / d) * R;
-            p.z = z + (dz / d) * R;
-          }
-        });
-        pushOut(p, r, boxes);
-        p.x = clamp(p.x, -HALF + 0.3, HALF - 0.3);
-        p.z = clamp(p.z, TZ - 5, 398);
-      },
-      /** 앞을 막은 기둥을 비껴가려면 방향을 얼마나 틀어야 하는가 */
-      around(p, ux, uz, r, d) {
-        let turn = 0;
-        for (const z of [p.z, p.z + uz * 3])
-          solids(z, (x, sz, q) => {
-            const fx = x - p.x,
-              fz = sz - p.z,
-              along = fx * ux + fz * uz,
-              side = fx * uz - fz * ux, // 양수면 왼쪽(+각도)에 있다
-              R = q + r + 0.15;
-            if (along < 0.1 || along > Math.min(3.6, d) || Math.abs(side) > R) return;
-            const k = -(side >= 0 ? 1 : -1) * (1 - 0.6 * (Math.abs(side) / R)) * 1.15 * smoothstep(3.6 - along, 0, 1.6);
-            if (Math.abs(k) > Math.abs(turn)) turn = k;
-          });
-        return turn;
-      },
+      collide,
+      around,
       floorHit(at) {
         floorU.uHit.value.copy(at);
         floorU.uHitT.value = 0;
@@ -2432,14 +1526,14 @@ async function load() {
     },
     foeBin,
   );
-  mirror.add(hero, flames, trail, circle.mesh, shards.mesh, sparks.mesh, bolts.mesh, coldBolts.mesh, zaps.mesh);
+  mirror.add(hero, flames, trail.mesh, circle.mesh, shards.mesh, sparks.mesh, bolts.mesh, coldBolts.mesh, zaps.mesh);
   mirror.add(duel.app.rubble.mesh, statues.mesh, ...duel.foes.map((f) => f.mesh));
   resize();
   cam.at.set(0, 1.12, -11);
   tick(1 / 60);
   bolts.mesh.visible =
     coldBolts.mesh.visible =
-    trail.visible =
+    trail.mesh.visible =
     circle.mesh.visible =
     shards.mesh.visible =
     statues.mesh.visible =
@@ -2455,7 +1549,7 @@ async function load() {
   first.mesh.material = first.mats.sleep;
   duel.app.rubble.mesh.visible = false;
   photo = setupPhoto({
-    ...{ camera, hero, rig, renderer, view, resize, sizeTo, draw },
+    ...{ camera, hero, rig, renderer, view, resize, draw, sizeTo: screen.sizeTo },
     back: TZ - 11.1,
     busy: () => views.show.G.phase !== 'stop',
   });
@@ -2498,48 +1592,9 @@ async function load() {
   document.body.classList.add('ready');
 }
 
-// ───────── 돌리기: 느리면 해상도를 한 단계씩 낮춘다
-function draw(dt) {
-  blendCloth();
-  mirror.render(camera, dt ?? 1, view.name !== 'model');
-  composer.render(dt);
-}
-const perf = { n: 0, t: 0, fps: 0 };
+// ───────── 돌리기
 let last = 0,
   manual = false;
-// 느린 화면이 이어지면 해상도를 낮추고, 여유가 이어지면 되돌린다. 한두 번 끊긴 것은 가운데 값으로 걸러 낸다
-const MAXR = ratio,
-  Q_ = { ms: [], slow: 0, good: 0, wait: 4 };
-function quality(raw) {
-  if (document.hidden || raw > 1000) {
-    Q_.ms.length = 0;
-    return;
-  }
-  Q_.ms.push(raw);
-  if (Q_.ms.length < 75) return;
-  const m = Q_.ms.sort((a, b) => a - b)[37];
-  Q_.ms = [];
-  perf.fps = 1000 / m;
-  if (m > 19.2) {
-    Q_.good = 0;
-    if (++Q_.slow < 2 || (!mirror.on && ratio <= 0.76)) return;
-    if (Q_.up) Q_.wait = Math.min(Q_.wait * 3, 60);
-    Q_.up = false;
-    Q_.slow = 0;
-    if (mirror.on) return void (mirror.on = false); // 가장 먼저 바닥 반사를 끈다
-    ratio = Math.max(0.75, ratio * 0.84);
-    resize(false);
-  } else {
-    Q_.slow = 0;
-    const full = ratio >= MAXR - 0.01;
-    if (++Q_.good < Q_.wait || (full && mirror.on)) return;
-    Q_.good = 0;
-    Q_.up = true;
-    if (full) return void (mirror.on = true);
-    ratio = Math.min(MAXR, ratio / 0.84);
-    resize(false);
-  }
-}
 /** 지금 장면을 음악에 알린다 */
 function score(dt) {
   const G = view.name === 'show' && views?.show.G;
@@ -2566,7 +1621,7 @@ function frame(now) {
   tick(S.stop ? dt * 0.1 : dt); // 세게 부딪히는 순간 잠깐 멎는다
   score(dt);
   draw(dt);
-  quality(raw);
+  screen.quality(raw);
 }
 let views, photo;
 window.demo = {
@@ -2590,7 +1645,7 @@ window.demo = {
   hero,
   tick,
   attack,
-  perf,
+  perf: screen.perf,
   camera,
   clips: () => clips,
   motion: () => motion,
@@ -2602,7 +1657,7 @@ window.demo = {
   },
   scene,
   renderer,
-  L: { key, moon, fireRim, low, bloom, torch },
+  L: { key, moon, fireRim, low, bloom: screen.bloom, torch },
   storm,
   statues,
   duel: () => duel,
@@ -2613,11 +1668,8 @@ window.demo = {
   hush,
   stage,
   capeU,
-  ratio: () => ratio,
-  setRatio: (r) => {
-    ratio = r;
-    resize();
-  },
+  ratio: screen.pixels,
+  setRatio: screen.setPixels,
 };
 /** 소리는 화면이 뜬 뒤에 받는다 */
 async function loadSound() {

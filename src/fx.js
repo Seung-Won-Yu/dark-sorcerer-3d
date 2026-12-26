@@ -437,3 +437,54 @@ export class Mist {
     this.u.uWake.value.lerp(hero, 1 - Math.exp(-1.3 * dt));
   }
 }
+
+const TR = 48; // 궤적을 이루는 마디 수
+/** 베기 궤적: 지팡이가 지나간 자리에 남는 불 */
+export class Trail {
+  constructor(scene) {
+    const g = new THREE.BufferGeometry(),
+      ix = [];
+    this.at = new Float32Array(TR * 6);
+    this.power = new Float32Array(TR * 2);
+    this.past = [];
+    for (let i = 0; i < TR - 1; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    g.setIndex(ix);
+    g.setAttribute('position', new THREE.BufferAttribute(this.at, 3));
+    g.setAttribute('a', new THREE.BufferAttribute(this.power, 1));
+    this.mesh = new THREE.Mesh(
+      g,
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        uniforms: { ...magicU },
+        vertexShader:
+          'attribute float a; varying float vA; void main(){ vA = a; gl_Position = projectionMatrix*modelViewMatrix*vec4(position, 1.); }',
+        fragmentShader:
+          WITCH +
+          'varying float vA; void main(){ float k = clamp(vA, 0., 1.); gl_FragColor = vec4(witch(mix(vec3(1., .08, .01), vec3(1., .52, .18), k*k))*(k*k*k*.9+pow(k, 14.)*3.2), 1.); }',
+      }),
+    );
+    this.mesh.frustumCulled = false;
+    scene.add(this.mesh);
+  }
+  /** a에서 b까지가 지금 지팡이의 자리, k는 휘두르는 세기, t는 지금 시각 */
+  step(a, b, k, t) {
+    const { past, at, power } = this,
+      { attributes } = this.mesh.geometry;
+    past.unshift([a.clone(), b.clone(), k, t]);
+    if (past.length > TR) past.pop();
+    for (let i = 0; i < TR; i++) {
+      const h = past[Math.min(i, past.length - 1)];
+      h[0].toArray(at, i * 6);
+      h[1].toArray(at, i * 6 + 3);
+      power[i * 2] = 0;
+      power[i * 2 + 1] = h[2] * Math.pow(Math.max(0, 1 - (t - h[3]) / 0.26), 1.5);
+    }
+    attributes.position.needsUpdate = attributes.a.needsUpdate = true;
+  }
+  cut() {
+    this.past.length = 0;
+  }
+}

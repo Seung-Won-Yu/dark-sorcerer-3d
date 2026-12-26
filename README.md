@@ -4,26 +4,32 @@
 
 **Dark Sorcerer 3D** — 브라우저에서 직접 움직이는 3D 캐릭터
 
-### [▶ 바로 열어 보기](https://seung-won-yu.github.io/dark-sorcerer-3d/)
+### [▶ 바로 열어 보기](https://seung-won-yu.github.io/dark-sorcerer-3d/) · [In English](https://seung-won-yu.github.io/dark-sorcerer-3d/?lang=en)
 
 Vanilla JavaScript · Three.js · Blender · Python
 
-[둘러보기](#둘러보기) · [조작](#조작) · [작업 내역](#작업-내역) · [성능](#성능) · [로컬 실행](#로컬-실행)
+[둘러보기](#둘러보기) · [조작](#조작) · [작업 내역](#작업-내역) · [성능](#성능) · [로컬 실행](#로컬-실행) · [이용 조건](TERMS.md)
 
 ![불 꺼진 성에서 화로가 차례로 타오르고 왕좌의 인물이 일어서는 등장 장면](docs/entrance.webp)
 
-| 동작 | 뼈대 | 모델 | 첫 화면까지 받는 자료 | 속도(M4 Pro) |
+| 동작 | 뼈대 | 모델 | 첫 화면이 뜨는 시간(20 Mbps) | 속도(M4 Pro) |
 | :---: | :---: | :---: | :---: | :---: |
-| **25가지** | **19개** | **삼각형 30만 개** | **12.6 MB** | **초당 60장** |
+| **25가지** | **19개** | **삼각형 30만 개** | **0.2초** | **초당 60장** |
 
 </div>
 
+> **English** — An armored dark sorcerer you can move in the browser. Walk, fly, cast spells, and wake the statues beside the throne to fight them. Press `R` to wake a statue and `P` for photo mode. The page follows your browser language, or [open it in English](https://seung-won-yu.github.io/dark-sorcerer-3d/?lang=en).
+
 ## 둘러보기
 
-- **[전시 보기](https://seung-won-yu.github.io/dark-sorcerer-3d/#show)** — 처음 열면 어둠 속에 눈빛만 떠 있습니다. 들어가기를 누르면 음악이 시작되면서 화로가 차례로 타오르고, 왕좌에서 턱을 괴고 있던 인물이 일어섭니다. 이어서 가면, 가슴 갑옷, 망토, 지팡이, 마법진 앞으로 다가가 봅니다.
-- **[조작하기](https://seung-won-yu.github.io/dark-sorcerer-3d/#play)** — 방향키로 걷고, 뛰고, 떠올라 납니다. 마법진·번개·순간이동·베기를 바로 쓰고, 손짓 하나로 성의 불을 끕니다.
+- **[전시 보기](https://seung-won-yu.github.io/dark-sorcerer-3d/#show)** — 처음 열면 어둠 속에 눈빛만 떠 있습니다. 들어가기를 누르면 음악이 시작되면서 화로가 차례로 타오르고, 왕좌에서 턱을 괴고 있던 인물이 한마디 하며 일어섭니다. 이어서 가면, 가슴 갑옷, 망토, 지팡이, 마법진 앞으로 다가가 봅니다.
+- **[조작하기](https://seung-won-yu.github.io/dark-sorcerer-3d/#play)** — 방향키로 걷고, 뛰고, 떠올라 납니다. 마법진·번개·순간이동·베기를 바로 쓰고, 손짓 하나로 성의 불을 끄고, 석상을 깨워 싸웁니다.
 - **[동작 보기](https://seung-won-yu.github.io/dark-sorcerer-3d/#motion)** — 동작 25가지를 골라 느리게 돌리고, 한 장씩 넘기고, 지팡이 끝과 손발이 지나는 궤적을 봅니다.
 - **[모델링 보기](https://seung-won-yu.github.io/dark-sorcerer-3d/#model)** — 부품 16개를 벌리거나 하나만 골라 보고, 형태·철망·뼈대·표면 굴곡으로 바꿔 봅니다.
+
+어느 화면에서나 `P`를 누르면 시간이 멈추고, 각도를 골라 사진을 찍을 수 있습니다.
+
+![인물이 지팡이에서 번개를 터뜨리고, 두 배 가까이 큰 석상의 가슴에 금이 가는 모습](docs/duel.jpg)
 
 <table>
   <tr>
@@ -46,6 +52,10 @@ Vanilla JavaScript · Three.js · Blender · Python
     <td><img src="docs/motion.jpg" alt="내려찍기 동작을 멈춰 보는 화면"><br><sub>동작 보기</sub></td>
     <td><img src="docs/model.jpg" alt="부품을 벌려 보는 화면"><br><sub>모델링 보기</sub></td>
   </tr>
+  <tr>
+    <td><img src="docs/photo.jpg" alt="시간을 멈추고 세로 비율로 사진을 찍는 화면"><br><sub>사진 찍기</sub></td>
+    <td><img src="docs/floor.jpg" alt="화로의 불빛과 인물이 돌바닥에 희미하게 비치는 모습"><br><sub>돌바닥에 비치는 불빛</sub></td>
+  </tr>
 </table>
 
 ![마법진을 그리고 순간이동하는 모습](docs/magic.webp)
@@ -53,8 +63,10 @@ Vanilla JavaScript · Three.js · Blender · Python
 - **인물** — 가만히 서 있으면 고개가 한 박자 늦게 마우스를 따라와 내려다보고, 이따금 망토를 젖힙니다. 왕좌에 앉혀 두면 스스로 턱을 괩니다.
 - **성** — 주먹을 쥐면 가까운 화로부터 하나씩 꺼지고, 다시 쥐면 먼 데서부터 살아납니다. 큰 마법을 쓰면 불빛이 초록으로 바뀌고, 까마귀가 날아오르고, 향로와 기둥의 천이 흔들립니다.
 - **폭풍** — 번개가 치면 창 모양 빛이 바닥과 벽에 드리웁니다. 천둥은 가까울수록 빨리, 멀수록 늦게 따라옵니다.
-- **석상** — 인물이 다가오거나 앉으면, 또는 불이 꺼지면 눈을 뜹니다. 마법진을 쓰면 눈도 초록으로 바뀝니다.
+- **석상** — 인물이 다가오거나 앉으면, 또는 불이 꺼지면 눈을 뜹니다. `R`을 누르면 돌을 깨고 받침에서 뛰어내려 덤빕니다. 맞은 자리부터 금이 가고, 마지막에는 조각조각 무너집니다.
+- **바닥** — 인물과 불꽃, 번개가 젖은 듯한 돌바닥에 희미하게 비칩니다.
 - **갑옷** — 마법을 쓰면 안에 찬 기운이 판과 판 사이로 새어 나옵니다. 기운을 모을 때는 손으로 모이고, 마법진은 발끝에서, 순간이동은 가슴에서 퍼집니다.
+- **목소리** — 일어설 때와 마법진을 그릴 때 가면 속에서 낮게 울리는 말을 합니다. 뜻이 없는 지어낸 언어입니다.
 - **음악** — 이 장면을 위해 새로 쓴 곡입니다. 일어설 때는 합창, 금관, 파이프 오르간, 북이 한꺼번에 가락을 부르고, 끝나면 낮은 현악과 먼 합창이 이어받습니다. 큰 마법을 쓰면 같은 가락이 크게 울리고, 불을 끄면 먹먹해지며 심장 소리만 남습니다.
 
 ## 조작
@@ -69,9 +81,10 @@ Vanilla JavaScript · Three.js · Blender · Python
 | `L` | 불꽃 쏘기 | `H` | 공격 맞기(누를 때마다 다름) |
 | `F` | 왕좌에 앉기 | `T` | 턱 괴기(왕좌로 가서 앉은 뒤) |
 | `V` | 망토 젖히기 | `G` | 성의 불 끄고 켜기(앉아서도) |
+| `R` | 석상 깨우기 | `P` | 사진 찍기 |
 | `M` | 소리 켜고 끄기 | `N` | 음악만 켜고 끄기 |
 
-휴대폰에서는 화면의 조작판과 단추를 씁니다.
+휴대폰에서는 화면의 조작판과 단추를 씁니다. 자주 쓰는 다섯 개가 먼저 보이고, 나머지는 '더 보기'에 있습니다.
 
 <details>
 <summary>화면별 조작과 접근성</summary>
@@ -79,6 +92,8 @@ Vanilla JavaScript · Three.js · Blender · Python
 - **첫 화면** — `Enter`나 화면을 눌러 들어가고, 등장 장면은 `Esc`나 화면을 눌러 건너뜁니다.
 - **전시 보기** — `←` `→`나 휠, 휴대폰에서는 옆으로 밀어 다음 부위로 넘어갑니다.
 - **동작 보기** — `Space`로 멈추고 `←` `→`로 한 장씩, `↑` `↓`로 동작을 넘깁니다.
+- **사진 찍기** — 끌어서 돌리고, 휠이나 두 손가락으로 다가가고, 방향키로 옮깁니다. 화면 그대로, 정사각형, 세로 가운데 골라 긴 쪽 2880픽셀(휴대폰은 2160픽셀)로 저장합니다.
+- **언어** — 브라우저 언어를 따르고, 머리줄의 단추로 한국어와 영어를 바꿉니다.
 - **키보드** — 화면의 단추는 `Tab`으로 골라 `Enter`로도 누를 수 있습니다.
 - **움직임 줄이기** — 기기에서 켜 두면 등장 장면, 화면 흔들림, 모델 자동 회전을 끄고, 번개는 번쩍이지 않고 구름만 천천히 밝아집니다. 켜지 않았을 때도 번쩍임은 1초에 세 번을 넘지 않습니다.
 
@@ -103,6 +118,13 @@ Vanilla JavaScript · Three.js · Blender · Python
 | 11 | **번개와 석상** ([3fa631c](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/3fa631c)) | 창밖에 폭풍을 넣고, 석상이 눈을 뜨게 했습니다. |
 | 12 | **갑옷 틈의 빛** ([ad12c30](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/ad12c30)) | 마법마다 다른 자리에서 빛이 퍼지게 했습니다. |
 | 13 | **음악** ([ff86612](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/ff86612), [35abac4](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/35abac4)) | 등장 곡과 장면을 따라 바뀌는 배경 음악을 써서 넣었습니다. |
+| 14 | **조작 단추** ([8d2a26a](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/8d2a26a)) | 단추를 이동·공격·마법·몸짓으로 묶고, 휴대폰에서는 다섯 개만 남겨 인물을 가리지 않게 했습니다. |
+| 15 | **첫 화면** ([358b9b4](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/358b9b4)) | 3D를 받기 전에 첫 화면을 먼저 띄우고, 미리 누르면 받는 대로 등장 장면이 시작되게 했습니다. |
+| 16 | **석상과 싸우기** ([1e1a0dc](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/1e1a0dc)) | 석상을 가벼운 모델로 다시 만들어 깨어나고, 싸우고, 무너지게 했습니다. |
+| 17 | **바닥 반사** ([44870d0](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/44870d0)) | 움직이는 것만 바닥 아래로 뒤집어 한 번 더 그려 돌바닥에 비치게 했습니다. |
+| 18 | **목소리** ([0697a74](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/0697a74)) | 성대의 떨림과 입안의 울림을 계산해 낮은 목소리 세 마디를 만들었습니다. |
+| 19 | **사진과 영어** ([d02c3e0](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/d02c3e0)) | 시간을 멈추고 찍는 사진 화면과 영어 화면을 더했습니다. |
+| 20 | **코드 정리** ([2ef095f](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/2ef095f)) | 2,680줄이던 `main.js`를 역할별로 나누고, 올릴 때마다 도는 자동 검사를 붙였습니다. |
 
 <table>
   <tr>
@@ -116,7 +138,8 @@ Vanilla JavaScript · Three.js · Blender · Python
 | 문제와 원인 | 고친 방법 | 결과 |
 | --- | --- | --- |
 | **인물이 피규어처럼 보임**<br>쇠 색이 실제 강철의 10분의 1쯤으로 어둡고, 카메라가 머리 높이에서 내려다봄 | 강철·놋쇠·무쇠의 반사를 나누고, 허리 높이에서 올려다보게 함 | 위 사진 |
-| **받는 자료가 큼**<br>정점과 동작을 소수점 그대로 담음 | 정수로 바꿔 같은 자리 바이트끼리 모아 압축, 그림은 AVIF | 80.7 MB → 12.6 MB |
+| **받는 자료가 큼**<br>정점과 동작을 소수점 그대로 담음 | 정수로 바꿔 같은 자리 바이트끼리 모아 압축, 그림은 AVIF | 80.7 MB → 12.1 MB |
+| **첫 화면이 늦게 뜸**<br>3D 자료를 다 받아야 들어가기 단추가 보임 | 어둠 속 눈빛을 그림 한 장으로 먼저 띄우고, 3D는 뒤에서 받음 | 6.7초 → 0.2초 (20 Mbps) |
 | **웹에서 관절이 Blender와 다름**<br>일반적인 뼈대 계산은 비틀리는 곳이 최대 5 cm 어긋남 | 이중 사원수로 계산 | 몸의 95%가 0.7 mm 안 |
 | **처음 12초 동안 끊김**<br>선명한 그림을 한 번에 바꿔 끼움 | 512픽셀 조각으로 나눠 채움 | 끊긴 장 18개 → 1개 |
 | **사파리 엔진에서 늦게 열림**<br>같은 재질을 두 번 준비함 | 준비할 때와 그릴 때의 조건을 맞춤 | 13.4초 → 1.2초 |
@@ -127,13 +150,14 @@ Vanilla JavaScript · Three.js · Blender · Python
 
 | 항목 | 처음 시제품 | 지금 |
 | --- | ---: | ---: |
-| 첫 화면까지 받는 자료 | 80.7 MB | **12.6 MB** |
+| 3D 장면이 열릴 때까지 받는 자료 | 80.7 MB | **12.1 MB** |
 | 캐릭터와 동작 파일 | 63.5 MB | **6.8 MB** |
-| 재질을 준비하는 횟수 | 83번 | **54번** |
+| 재질을 준비하는 횟수 | 83번 | **57번** |
 
 - 천의 압축 오차는 99.9%가 12 mm 안쪽입니다.
-- PC에서는 첫 화면이 뜬 뒤 더 선명한 그림을 채웁니다. 음악 네 곡(1.4 MB)도 그 뒤에 받고, 데이터 절약을 켠 기기에서는 음악을 켤 때 받습니다.
-- 느린 기기에서는 해상도를 한 단계씩 낮춰 움직임을 지킵니다.
+- PC에서는 장면이 열린 뒤 더 선명한 그림을 채웁니다. 효과음(0.9 MB)과 음악 네 곡(1.4 MB)도 뒤에 받고, 데이터 절약을 켠 기기에서는 음악을 켤 때 받습니다.
+- 석상 하나와 싸우는 동안에도 한 장에 걸린 시간은 가운데 값 16.7 ms로, 초당 60장을 지켰습니다. 바닥 반사는 한 장에 0.7 ms쯤 더 듭니다.
+- 느린 기기에서는 바닥 반사부터 끄고, 그래도 느리면 해상도를 한 단계씩 낮춥니다.
 
 개발용 Mac(Apple M4 Pro)의 Chrome에서 조작 화면은 1728×1080과 390×844, 전시 화면은 1728×1080에서 초당 60장으로 쟀습니다. 다른 무거운 프로그램이 함께 돌 때는 잠깐씩 끊겼습니다. 실제 휴대폰에서는 아직 재지 않았습니다.
 
@@ -151,35 +175,64 @@ python3 -m http.server 8000
 <summary>프로젝트 구성</summary>
 
 ```
-index.html          화면 틀
+index.html          화면 틀과 먼저 뜨는 첫 화면
 src/
-  main.js           장면, 조작, 카메라, 상태 전환
-  show.js           등장 장면과 부위별 전시: 카메라와 불빛의 순서
-  views.js          화면 전환, 동작 보기와 모델링 보기
+  main.js           조립: 자료 받기, 동작과 상태, 매 프레임의 순서
+  base.js           여러 파일이 함께 쓰는 값과 짧은 함수
+  screen.js         그리는 도구, 화각, 느릴 때 해상도 낮추기
+  light.js          달빛, 화로, 지팡이 불
+  hall.js           성 짓기
+  floor.js flame.js 바닥과 불꽃
+  mirror.js         바닥에 비치는 모습
+  ground.js         계단 높이, 벽과 기둥
+  body.js           갑옷과 천을 뼈대에 묶기
+  skeleton.js       관절 계산(이중 사원수)
+  legs.js           계단에서 무릎 굽히기
+  follow.js         따라가는 카메라
   motion.js         동작 섞기: 속도와 가속도가 끊기지 않게 잇는다
   cloth.js          망토와 치마: Blender에서 계산한 천 모양을 그래픽카드에서 섞는다
   skin.js           갑옷·천 재질
-  magic.js  fx.js   마법진, 번개, 불티, 안개
+  magic.js  fx.js   마법진, 번개, 불티, 안개, 베기 궤적
   seam.js           갑옷 틈에서 새어 나오는 빛
   storm.js          창밖의 구름과 번개, 창으로 드는 빛
   statue.js         석상의 눈빛
+  duel.js  foe.js   석상과의 싸움, 깨어난 석상
   life.js           까마귀, 향로, 기둥의 천
-  sound.js          효과음
+  sound.js          효과음과 목소리
   music.js          등장 곡과 세 겹의 배경 음악을 장면에 맞춰 섞는다
+  show.js           등장 장면과 부위별 전시: 카메라와 불빛의 순서
+  views.js          화면 전환, 동작 보기와 모델링 보기
+  hud.js            조작 단추와 조이스틱
+  photo.js          사진 찍기
+  lang.js           한국어와 영어
   pack.js assets.js 자료 받기와 풀기
 assets/             웹용으로 줄인 모델·그림·소리
 lib/                Three.js r188 (MIT)
-tools/              제작에 쓴 Blender·Python 스크립트
+tools/              제작에 쓴 Blender·Python 스크립트와 검사
 ```
 
-`assets/`의 파일을 바꾼 뒤에는 `python3 tools/web/manifest.py`를 실행합니다. 받는 크기와 버전 표시가 갱신되어 방문자가 예전 파일을 보지 않습니다.
+고친 뒤에는 검사를 돌립니다. 코드 문법과 파일끼리의 연결, 자료 목록, 영어 표, 문서의 링크를 봅니다. GitHub에 올릴 때도 같은 검사가 돕니다.
+
+```bash
+node tools/check.mjs
+```
+
+- `assets/`의 파일을 바꿨으면 `python3 tools/web/manifest.py`를 실행합니다. 받는 크기와 버전 표시가 갱신되어 방문자가 예전 파일을 보지 않습니다.
+- `src/`에 파일을 더하거나 뺐으면 `python3 tools/web/preload.py`를 실행합니다.
+- 목소리를 직접 녹음한 것으로 바꾸려면 16비트 wav를 준비해 아래처럼 실행합니다. 가면과 홀의 울림은 똑같이 입혀집니다. 이름은 `등장말`, `주문1`, `주문2`입니다.
+
+```bash
+uvx --with numpy python tools/web/step8_voice.py assets/sound 등장말 녹음.wav
+```
 
 `tools/`의 스크립트는 제작 과정을 남긴 기록입니다. 원본 Blender 파일은 저장소에 없어서 그대로 실행되지는 않습니다.
 
 </details>
 
-## 출처
+## 출처와 이용 조건
 
 - 캐릭터 원형: 직접 [Tripo](https://www.tripo3d.ai/)로 제작
-- 음악과 효과음: 직접 쓴 스크립트로 합성(녹음이나 다른 사람의 곡을 쓰지 않음). 음악은 `tools/web/step5_music.py`
+- 음악, 효과음, 목소리: 직접 쓴 스크립트로 합성(녹음이나 다른 사람의 곡을 쓰지 않음). 음악은 `tools/web/step5_music.py`, 목소리는 `tools/web/step8_voice.py`
 - [Three.js](https://threejs.org/) r188, MIT License
+
+보고 배우는 것은 자유지만 오픈소스는 아닙니다. 캐릭터와 소리, 코드를 가져다 쓰려면 먼저 허락을 받아 주세요. 자세한 내용은 [이용 조건](TERMS.md)에 있습니다.

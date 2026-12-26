@@ -18,6 +18,7 @@ import { Ravens, makeCensers, markFlags, FLAG_PARS, FLAG_MOVE, windU, gust } fro
 import { unpackHero } from './pack.js';
 import { Cloth, patchChunks } from './cloth.js';
 import { Motion } from './motion.js';
+import { setupHud } from './hud.js';
 import { bytes, unzip, unplane, unpackEnv, texture, sharpen, onProgress, isSmall } from './assets.js';
 
 // ───────── 값 (걸음은 Blender 동작에서 잰 값이라 바꾸면 발이 미끄러진다)
@@ -394,7 +395,7 @@ scene.add(trail);
 // ───────── 조작
 /** 지금 화면. tick이 있으면 조작 대신 그 화면이 매 프레임을 맡는다(views.js) */
 const view = { name: 'play', still: false, tick: null, near: 1.4, key: null, fov: 38 };
-const input = { keys: new Set(), joy: null, run: false, drag: 0 },
+const input = { keys: new Set(), joy: null },
   MAP = {
     ArrowUp: 'u',
     KeyW: 'u',
@@ -429,6 +430,7 @@ for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) ad
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.target.matches?.('input')) return;
   if (e.target.matches?.('button') && (e.code === 'Space' || e.code === 'Enter')) return; // 고른 단추를 누르는 키
+  if (e.code === 'Escape') unfold(false);
   if (e.code === 'KeyM' && !e.repeat) mute();
   if (e.code === 'KeyN' && !e.repeat) quiet();
   if (view.key) return view.key(e);
@@ -467,73 +469,7 @@ const quiet = () => {
 $('snd').addEventListener('click', mute);
 $('mus').addEventListener('click', quiet);
 document.addEventListener('visibilitychange', () => sound.sleep(document.hidden));
-const mark = () => document.querySelectorAll('[data-k]').forEach((b) => b.classList.toggle('on', input.keys.has(b.dataset.k)));
-document.querySelectorAll('[data-act]').forEach((b) => {
-  b.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    attack(b.dataset.act);
-  });
-  b.addEventListener('click', (e) => e.detail === 0 && attack(b.dataset.act)); // 키보드로 고른 단추
-});
-document.querySelectorAll('[data-k]').forEach((b) => {
-  b.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    b.setPointerCapture(e.pointerId);
-    input.keys.add(b.dataset.k);
-    mark();
-  });
-  // 키보드로 고른 단추도 누르고 있는 동안 움직인다
-  b.addEventListener('keydown', (e) => {
-    if (e.code !== 'Space' && e.code !== 'Enter') return;
-    e.preventDefault();
-    byKey = true;
-    input.keys.add(b.dataset.k);
-    mark();
-  });
-  let byKey = false;
-  const off = () => {
-    byKey = false;
-    input.keys.delete(b.dataset.k);
-    mark();
-  };
-  for (const n of ['pointerup', 'pointercancel']) b.addEventListener(n, off);
-  b.addEventListener('keyup', (e) => (e.code === 'Space' || e.code === 'Enter') && off());
-  b.addEventListener('blur', () => byKey && off());
-});
-{
-  const s = $('stick'),
-    k = $('knob');
-  let id = null;
-  const mv = (e) => {
-    const r = s.getBoundingClientRect(),
-      R = r.width / 2;
-    let x = (e.clientX - r.left - R) / R,
-      y = (e.clientY - r.top - R) / R;
-    const l = Math.hypot(x, y);
-    if (l > 1) {
-      x /= l;
-      y /= l;
-    }
-    input.joy = l > 0.18 ? { x, y } : null;
-    k.style.transform = `translate(${x * R * 0.6}px, ${y * R * 0.6}px)`;
-  };
-  const up = () => {
-    id = null;
-    input.joy = null;
-    k.style.transform = '';
-  };
-  s.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    id = e.pointerId;
-    s.setPointerCapture(id);
-    mv(e);
-  });
-  s.addEventListener('pointermove', (e) => {
-    if (e.pointerId === id) mv(e);
-  });
-  s.addEventListener('pointerup', up);
-  s.addEventListener('pointercancel', up);
-}
+const { mark, unfold } = setupHud({ input, attack });
 const lessMotion = matchMedia('(prefers-reduced-motion: reduce)'); // 움직임 줄이기를 켠 사람에게는 화면을 흔들지 않는다
 const cam = {
     occ: 1,
@@ -1348,7 +1284,7 @@ function tick(dt) {
   const mag = Math.min(Math.hypot(ix, iy), 1),
     manual = mag > 0.15 || K.has('back');
   let want = mag > 0.15,
-    run = K.has('run'),
+    run = K.has('run') || J?.run,
     aim = null,
     limit = 9,
     Q = S.sit,

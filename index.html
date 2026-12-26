@@ -68,28 +68,52 @@
       </div>
     </section>
     <div class="hud">
-      <div class="move" role="group" aria-label="이동">
-        <span></span><button data-k="u" aria-label="앞으로">↑</button><span></span>
-        <button data-k="l" aria-label="왼쪽으로">←</button><button data-k="d" aria-label="뒤로">↓</button
-        ><button data-k="r" aria-label="오른쪽으로">→</button>
+      <div class="legs">
+        <div class="move" role="group" aria-label="이동">
+          <span></span><button data-k="u" aria-label="앞으로">↑</button><span></span>
+          <button data-k="l" aria-label="왼쪽으로">←</button><button data-k="d" aria-label="뒤로">↓</button
+          ><button data-k="r" aria-label="오른쪽으로">→</button>
+        </div>
+        <div id="stick" role="img" aria-label="이동 조작판. 손가락을 대고 갈 방향으로 끈다. 테두리 밖까지 밀면 뛴다">
+          <div id="knob"></div>
+        </div>
       </div>
-      <div id="stick" role="img" aria-label="이동 조작판. 손가락을 대고 갈 방향으로 끈다"><div id="knob"></div></div>
-      <div class="side">
-        <button class="act" data-k="run">뛰기 <kbd>Shift</kbd></button>
-        <button class="act" data-k="back">뒷걸음 <kbd>X</kbd></button>
-        <button class="act" data-act="왕좌" id="seat">왕좌 앉기 <kbd>F</kbd></button>
-        <button class="act" data-act="턱괴기" id="chin">턱 괴기 <kbd>T</kbd></button>
-        <button class="act" data-act="망토젖히기">망토 젖히기 <kbd>V</kbd></button>
-        <button class="act" data-act="불끄기" id="fire">불 끄기 <kbd>G</kbd></button>
-        <button class="act" data-act="치켜들기">번개 부르기 <kbd>U</kbd></button>
-        <button class="act" data-act="손뻗기">기운 모으기 <kbd>I</kbd></button>
-        <button class="act" data-act="마법진">마법진 <kbd>O</kbd></button>
-        <button class="act" data-act="부양" id="fly">떠오르기 <kbd>Space</kbd></button>
-        <button class="act" data-act="순간이동">순간이동 <kbd>E</kbd></button>
-        <button class="act" data-act="피격">공격 맞기 <kbd>H</kbd></button>
-        <button class="act" data-act="베기">베기 <kbd>J</kbd></button>
-        <button class="act" data-act="내려찍기">내려찍기 <kbd>K</kbd></button>
-        <button class="act" data-act="겨누기">불꽃 쏘기 <kbd>L</kbd></button>
+      <div class="side" id="acts">
+        <div class="pack pace" role="group" aria-labelledby="t-go">
+          <h2 id="t-go">이동</h2>
+          <button class="act often" data-k="run">뛰기 <kbd>Shift</kbd></button>
+          <button class="act" data-k="back">뒷걸음 <kbd>X</kbd></button>
+          <button class="act" data-act="부양" id="fly">떠오르기 <kbd>Space</kbd></button>
+          <button class="act often" data-act="순간이동">순간이동 <kbd>E</kbd></button>
+        </div>
+        <div class="pack" role="group" aria-labelledby="t-hit">
+          <h2 id="t-hit">공격</h2>
+          <button class="act often" data-act="베기">베기 <kbd>J</kbd></button>
+          <button class="act often" data-act="내려찍기">내려찍기 <kbd>K</kbd></button>
+          <button class="act often" data-act="겨누기">불꽃 쏘기 <kbd>L</kbd></button>
+          <button class="act" data-act="피격">공격 맞기 <kbd>H</kbd></button>
+        </div>
+        <div class="pack" role="group" aria-labelledby="t-magic">
+          <h2 id="t-magic">마법</h2>
+          <button class="act often" data-act="치켜들기">번개 부르기 <kbd>U</kbd></button>
+          <button class="act" data-act="손뻗기">기운 모으기 <kbd>I</kbd></button>
+          <button class="act" data-act="마법진">마법진 <kbd>O</kbd></button>
+          <button class="act" data-act="불끄기" id="fire">불 끄기 <kbd>G</kbd></button>
+        </div>
+        <div class="pack" role="group" aria-labelledby="t-pose">
+          <h2 id="t-pose">몸짓</h2>
+          <button class="act wide" data-act="왕좌" id="seat">왕좌 앉기 <kbd>F</kbd></button>
+          <button class="act" data-act="턱괴기" id="chin">턱 괴기 <kbd>T</kbd></button>
+          <button class="act" data-act="망토젖히기">망토 젖히기 <kbd>V</kbd></button>
+        </div>
+      </div>
+      <div class="quick" role="group" aria-label="자주 쓰는 동작">
+        <button class="act" data-act="베기">베기</button>
+        <button class="act" data-act="내려찍기">내려찍기</button>
+        <button class="act" data-act="겨누기">불꽃 쏘기</button>
+        <button class="act" data-act="치켜들기">번개</button>
+        <button class="act" data-act="순간이동">순간이동</button>
+        <button class="act" id="more" aria-expanded="false" aria-controls="acts">더 보기</button>
       </div>
     </div>
     <section class="panel in-motion" aria-label="동작 목록" id="clips"></section>

@@ -85,8 +85,33 @@ body.witch {
   gap: 5px;
 }
 .side {
+  flex: 1;
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
+  gap: 20px;
+}
+.pack {
   display: grid;
-  grid-template-columns: repeat(5, auto);
+  grid-template-columns: auto auto;
+  gap: 5px;
+}
+.pack h2 {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--dim);
+  text-shadow: 0 0 8px #07090b;
+}
+.pack .wide {
+  grid-column: 1 / -1;
+}
+.pace {
+  margin-right: auto;
+}
+.quick {
+  display: none;
+  grid-template-columns: repeat(3, minmax(74px, 96px));
   gap: 6px;
 }
 button,
@@ -160,8 +185,8 @@ nav a[aria-current='page'] {
 }
 #stick {
   display: none;
-  width: 132px;
-  height: 132px;
+  width: 118px;
+  height: 118px;
   border: 1px solid var(--line);
   border-radius: 50%;
   background: rgba(9, 11, 13, 0.45);
@@ -169,9 +194,12 @@ nav a[aria-current='page'] {
   touch-action: none;
   place-items: center;
 }
+#stick.run {
+  border-color: var(--ember);
+}
 #knob {
-  width: 54px;
-  height: 54px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
   background: rgba(216, 210, 196, 0.18);
   border: 1px solid rgba(216, 210, 196, 0.45);
@@ -727,13 +755,9 @@ input[type='range']::-moz-range-thumb {
   #stick {
     display: grid;
   }
-  .side {
-    grid-template-columns: repeat(3, 1fr);
-  }
   .act {
     height: 44px;
-    padding: 0 8px;
-    min-width: 88px;
+    padding: 0 6px;
     justify-content: center;
     font-size: 13px;
   }
@@ -741,13 +765,36 @@ input[type='range']::-moz-range-thumb {
     height: 40px;
   }
 }
-@media (max-width: 1000px) {
-  .side {
-    grid-template-columns: repeat(4, auto);
+/* 한 줄에 다 놓을 수 없는 화면: 자주 쓰는 다섯 개만 두고 나머지는 접어 둔다 */
+@media (pointer: coarse), (max-width: 1180px) {
+  .quick {
+    display: grid;
   }
-  /* 열다섯 개를 네 칸씩 놓으면 하나가 비어, 누르고 있는 단추를 두 칸으로 넓힌다 */
-  .act[data-k='run'] {
-    grid-column: span 2;
+  .side {
+    display: none;
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 10px);
+    padding: 12px;
+    background: rgba(9, 11, 13, 0.86);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    pointer-events: auto;
+  }
+  .side.open {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    gap: 6px;
+  }
+  .pack {
+    display: contents;
+  }
+  .pack h2,
+  .often {
+    display: none; /* 바로 아래에 늘 보이는 단추. 뛰기는 조이스틱을 끝까지 밀면 된다 */
+  }
+  .pack .wide {
+    grid-column: auto;
   }
 }
 @media (max-width: 1100px) {
@@ -833,15 +880,21 @@ input[type='range']::-moz-range-thumb {
   }
   .hud {
     inset-inline: var(--edge) max(16px, env(safe-area-inset-right));
-    flex-direction: column;
-    align-items: stretch;
-    gap: 12px;
+    bottom: max(16px, env(safe-area-inset-bottom));
+    gap: 14px;
+  }
+  .quick {
+    flex: 1;
+    max-width: 300px;
+    grid-template-columns: repeat(3, 1fr);
   }
   .side {
-    grid-template-columns: repeat(4, 1fr);
+    left: 0;
+  }
+  .side.open {
+    grid-template-columns: repeat(3, 1fr);
   }
   .act {
-    min-width: 0;
     padding: 0 4px;
   }
   .panel {
@@ -925,17 +978,13 @@ input[type='range']::-moz-range-thumb {
     gap: 14px;
   }
 }
-/* 가로 휴대폰: 높이가 모자라 단추를 넓게 편다 */
+/* 가로 휴대폰: 높이가 모자라 단추를 조금 낮춘다 */
 @media (pointer: coarse) and (max-height: 500px) {
-  .side {
-    grid-template-columns: repeat(5, 1fr);
-  }
-  .act[data-k='run'] {
-    grid-column: auto;
+  .hud {
+    bottom: max(14px, env(safe-area-inset-bottom));
   }
   .act {
     height: 40px;
-    min-width: 80px;
   }
   .panel {
     top: 64px;

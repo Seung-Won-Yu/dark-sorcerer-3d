@@ -16,7 +16,7 @@ GitHub에서 이 저장소를 보거나 복제(fork)하는 일에는 [GitHub 이
 ## 남이 만든 것
 
 - [Three.js](https://threejs.org/) r188(`lib/`)은 MIT License를 따릅니다. 이 부분은 [원래 조건](lib/LICENSE)대로 자유롭게 쓸 수 있습니다.
-- 캐릭터의 원형은 [Tripo](https://www.tripo3d.ai/)로 만들었습니다. 원형에는 Tripo의 이용 약관도 함께 적용될 수 있습니다.
+- 캐릭터의 원형은 외부 3D 제작 도구로 만들었습니다. 원형에는 그 도구의 이용 약관도 함께 적용될 수 있습니다.
 
 ## 허락을 구하려면
 
@@ -30,6 +30,6 @@ This repository is public so that anyone can look and learn, but it is not open 
 
 - **You may, without asking:** view and share the web page, read and learn from the code, run it on your own computer, and post pictures taken with the page's photo mode for personal use with credit.
 - **Please ask first:** extracting, modifying, redistributing or selling the model, animations, images, sound, music or voice; using them as AI training data; reusing the code in another work; any commercial use.
-- **Made by others:** Three.js r188 in `lib/` is under the [MIT License](lib/LICENSE). The base model was created with [Tripo](https://www.tripo3d.ai/), whose own terms may also apply to it.
+- **Made by others:** Three.js r188 in `lib/` is under the [MIT License](lib/LICENSE). The base model was created with a third-party 3D tool, whose own terms may also apply to it.
 
 To ask for permission, open an [issue](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/issues).

@@ -105,7 +105,7 @@ Vanilla JavaScript · Three.js · Blender · Python
 
 | | 단계 | 한 일 |
 | :---: | --- | --- |
-| 1 | **원형과 뼈대** | Tripo로 캐릭터 원형과 뼈대 19개를 만들었습니다. |
+| 1 | **원형과 뼈대** | 캐릭터 원형과 뼈대 19개를 준비했습니다. |
 | 2 | **비율과 디테일** | Blender에서 6등신을 8등신으로 바꾸고 겹판 가면, 비늘처럼 겹친 가슴 갑옷, 틈의 사슬, 팔각별 문장, 지팡이를 다시 만들었습니다. |
 | 3 | **동작과 천** | 걸음, 공격, 왕좌 동작을 코드로 계산하고, 망토와 치마는 몸에 부딪히며 흔들리는 모양을 계산해 동작마다 담았습니다. |
 | 4 | **성** | 왕좌와 석상, 고딕 창, 화로와 촛불이 있는 큰 홀을 만들었습니다. |
@@ -231,7 +231,7 @@ uvx --with numpy python tools/web/step8_voice.py assets/sound 등장말 녹음.w
 
 ## 출처와 이용 조건
 
-- 캐릭터 원형: 직접 [Tripo](https://www.tripo3d.ai/)로 제작
+- 캐릭터 원형: 3D 제작 도구로 만든 모델을 Blender에서 다시 다듬음
 - 음악, 효과음, 목소리: 직접 쓴 스크립트로 합성(녹음이나 다른 사람의 곡을 쓰지 않음). 음악은 `tools/web/step5_music.py`, 목소리는 `tools/web/step8_voice.py`
 - [Three.js](https://threejs.org/) r188, MIT License
 

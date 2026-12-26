@@ -12,7 +12,8 @@ import { TRACKS } from './music.js';
 import { setupViews } from './views.js';
 import { Circle, Shards, magicU, tint, WITCH } from './magic.js';
 import { Storm, skyGlass, stormU, STORM } from './storm.js';
-import { Statues, statueU, STATUE, AT } from './statue.js';
+import { Statues, AT } from './statue.js';
+import { Duel } from './duel.js';
 import { Seams, setLeak } from './seam.js';
 import { Ravens, makeCensers, markFlags, FLAG_PARS, FLAG_MOVE, windU, gust } from './life.js';
 import { unpackHero } from './pack.js';
@@ -247,7 +248,7 @@ const warm = [
 ];
 
 // ───────── 바닥: 구운 빛 + 인물 그림자 + 내려찍을 때 갈라진 틈의 불빛
-const floorU = { uHero: { value: V3() }, uHit: { value: V3() }, uHitT: { value: 99 } };
+const floorU = { uHero: { value: V3() }, uFoe: { value: V3(0, 0, 1e3) }, uHit: { value: V3() }, uHitT: { value: 99 } };
 function floorMaterial(T) {
   const m = new THREE.MeshStandardMaterial({
     map: T.color,
@@ -275,7 +276,7 @@ function floorMaterial(T) {
       .replace(
         '#include <common>',
         `#include <common>
-      varying vec3 vWp; uniform vec3 uHero, uHit; uniform float uHitT; float heroShade = 1.; ${WITCH} ${STORM}`,
+      varying vec3 vWp; uniform vec3 uHero, uFoe, uHit; uniform float uHitT; float heroShade = 1.; ${WITCH} ${STORM}`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -285,7 +286,7 @@ function floorMaterial(T) {
       .replace(
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
-      { float d = distance(vWp.xz, uHero.xz), k = mix(.30, 1., heroShade)*(1.-.5*exp(-d*d*5.)); reflectedLight.indirectDiffuse = witch(reflectedLight.indirectDiffuse)*k*dawn(vWp.z); reflectedLight.directDiffuse *= k; reflectedLight.directSpecular *= mix(.5, 1., heroShade); reflectedLight.indirectSpecular *= mix(.4, 1., heroShade); }
+      { float d = distance(vWp.xz, uHero.xz), fd = distance(vWp.xz, uFoe.xz), k = mix(.30, 1., heroShade)*(1.-.5*exp(-d*d*5.))*(1.-uFoe.y*.78*exp(-fd*fd*1.25)); reflectedLight.indirectDiffuse = witch(reflectedLight.indirectDiffuse)*k*dawn(vWp.z); reflectedLight.directDiffuse *= k; reflectedLight.directSpecular *= mix(.5, 1., heroShade); reflectedLight.indirectSpecular *= mix(.4, 1., heroShade); }
       if(uSky.x > .003){ vec3 N = normalize(mix(vec3(0., 1., 0.), inverseTransformDirection(normal, viewMatrix), .55)), R = reflect(normalize(vWp-cameraPosition), N); float s = mix(.15, 1., heroShade);
         reflectedLight.directDiffuse += BRDF_Lambert(diffuseColor.rgb)*SKYC*uSky.x*(95.*uSkyL.y*panes(vWp, uSkyL, .09)*s+1.);
         reflectedLight.directSpecular += SKYC*uSky.x*(.02+.4*pow(1.-max(R.y, 0.), 5.))*1.7*(1.-.8*roughnessFactor)*panes(vWp, R, .7)*s; }`,
@@ -354,6 +355,8 @@ const flameMat = new THREE.ShaderMaterial({
 const sparks = new Sparks(scene),
   bolts = new Bolts(scene),
   coldBolts = new Bolts(scene, 7, 9),
+  zaps = new Bolts(scene, 7, 9),
+  zapAt = V3(),
   breath = new Breath(scene),
   dust = new Dust(scene),
   circle = new Circle(scene),
@@ -423,6 +426,7 @@ const input = { keys: new Set(), joy: null },
     KeyT: '턱괴기',
     KeyV: '망토젖히기',
     KeyG: '불끄기',
+    KeyR: '석상',
   };
 const sound = new Sound(); // 자료를 받기 전에 눌러도 그때부터 소리를 낼 수 있게 먼저 만든다
 const wake = () => sound.wake();
@@ -484,6 +488,7 @@ const cam = {
     at: V3(0, 1.2, 0),
     free: 0,
     shake: 0,
+    loom: 0,
   },
   ptr = new Map();
 let pinch = 0;
@@ -552,6 +557,7 @@ const S = {
   sitW: 0,
   chin: false, // 왕좌에서 턱을 괴고 있는가
   chinW: 0,
+  stop: 0, // 부딪히는 순간 멎어 있는 시간
   bored: 12, // 이만큼(초) 가만히 서 있으면 망토를 젖힌다
   step: 0,
   y: [0, 0],
@@ -572,6 +578,7 @@ let grip = null,
   midL,
   glow = {},
   mouthAt,
+  duel = null,
   ready = false;
 const mouth = new THREE.Matrix4();
 const capeU = { uSway: { value: new THREE.Vector4() }, uWind: { value: new THREE.Vector2() } },
@@ -638,6 +645,7 @@ const hitAt = (n, o) => {
           : B('Chest', 0, 0.12, 0.2);
   },
   hitDir = (n, o) => {
+    if (S.att?.from) return o.subVectors(S.att.from, hero.position).setY(0).normalize(); // 석상에게 맞으면 그쪽에서 온다
     const [a, b] = HITS[n].dir,
       s = Math.sin(S.head),
       c = Math.cos(S.head);
@@ -648,6 +656,7 @@ function attack(n, as) {
   if (n === '왕좌') return throne();
   if (n === '부양') return float();
   if (n === '턱괴기') return chin();
+  if (n === '석상') return duel.call();
   if (S.sit) {
     if (S.sit.m === 'go' || S.sit.m === 'turn') S.sit = null;
     else if (n !== '불끄기' || S.sit.m !== 'on') return; // 앉은 채로는 손짓 하나만 한다
@@ -662,6 +671,22 @@ function attack(n, as) {
   S.att?.voice.forEach((v) => v?.stop());
   S.att = S.sit ? fromSeat(n) : begin(n);
   hist.length = 0;
+}
+/** 석상에게 맞는다. 맞을 수 없는 때면 false. lead는 닿기까지 남은 시간 */
+function struck(n, { from, at, far, lead }) {
+  if (!ready || view.name !== 'play' || S.gone > 0.25) return false;
+  if (S.att && !S.att.out && HITS[S.att.n] && S.att.t < 0.9) return false; // 막 맞은 뒤에는 다시 맞지 않는다
+  if (S.sit) {
+    if (S.sit.m !== 'on' && S.sit.m !== 'go') return false;
+    if (S.sit.m === 'on') return (rise(), false);
+    S.sit = null;
+  }
+  if (S.fl && !AIR.has(n)) n = '피격';
+  S.next = null;
+  S.att?.voice.forEach((v) => v?.stop());
+  S.att = Object.assign(begin(n, 0.4 - lead), { from: far ? from.clone() : at.clone(), melee: !far });
+  hist.length = 0;
+  return true;
 }
 /** 동작 하나를 t초부터 시작할 때 필요한 값. loud면 소리도 맞춰 튼다 */
 function begin(n, t = RULE[n]?.from ?? clips[n].span?.[0] ?? 0, loud = true) {
@@ -740,6 +765,7 @@ function lean(on) {
 }
 const seatClip = (m) => (m === 'down' ? '앉기' : m === 'up' ? '일어서기' : S.chin ? '턱괴기' : '앉아있기');
 function throne() {
+  if (!S.sit && duel?.target(99)) return; // 싸우는 동안에는 앉지 않는다
   if (S.sit) {
     if (S.sit.m === 'on') rise();
     else if (S.sit.m === 'go') S.sit = null;
@@ -753,8 +779,8 @@ function throne() {
 /** 맞는 순간의 불티·빛·흔들림 */
 function strike(A, i) {
   const y = hero.position.y,
-    f = V3(Math.sin(S.head), 0, Math.cos(S.head)),
     dirS = tip.clone().sub(mid).normalize();
+  duel?.swing(A.n, i);
   if (A.n === '내려찍기') {
     const b = butt().setY(y);
     floorU.uHit.value.copy(b);
@@ -834,20 +860,24 @@ function strike(A, i) {
     const p = HITS[A.n].p,
       d = hitDir(A.n, V3());
     hitAt(A.n, v2);
-    if (A.n === '피격막기') {
+    if (A.melee) {
+      duel.app.rubble.burst(v2, 9, 1.6, d, 0.045);
+      sparks.burst(v2, 60, 1.4, 6, { g: 6, life: 0.5 }, d, 0.9);
+      S.stop = 0.06;
+    } else if (A.n === '피격막기') {
       sparks.burst(v2, 150, 2.6, 8.5, { hue: 1, g: 5, life: 0.55 }, d, 0.55);
     } else {
       sparks.burst(v2, 130 * p, 1.4, 6 * Math.sqrt(p), { hue: 1, g: 4, life: 0.75 }, d, 0.95);
       coldBolts.fire(0.95 * Math.sqrt(p), 0.65 * p, 1);
     }
-    flare(v2.addScaledVector(d, 0.35), COLD, 16 * p, 3.4);
+    flare(v2.addScaledVector(d, 0.35), A.melee ? FIRE : COLD, (A.melee ? 7 : 16) * p, 3.4);
     cam.shake = Math.min(0.8 * p, 1.1);
   }
 }
 /** 몸이 다 흩어진 사이에 보는 쪽(또는 누르고 있는 쪽)으로 자리를 옮긴다 */
 const BLINK = 5.4;
 function free(x, z) {
-  let ok = Math.abs(x) <= HALF && z > TZ - 5.9 && z < 398;
+  let ok = Math.abs(x) <= HALF && z > TZ - 5.9 && z < 398 && !duel?.blocked(x, z, 0.45);
   solids(z, (a, b, r) => (ok &&= Math.hypot(x - a, z - b) > r + 0.45));
   for (const [x0, x1, a, b] of boxes) ok &&= !(x > x0 - 0.45 && x < x1 + 0.45 && TZ - z > a - 0.45 && TZ - z < b + 0.45);
   return ok;
@@ -922,7 +952,9 @@ function weather(dt) {
   storm.step(dt);
   statues.step(dt, S.t, (i) => {
     const d = Math.hypot(AT[i].x - hero.position.x, AT[i].z - hero.position.z),
-      dark = hush.r > 0 && Math.abs(AT[i].z - hush.z) < hush.r ? 1 : 0;
+      dark = hush.r > 0 && Math.abs(AT[i].z - hush.z) < hush.r ? 1 : 0,
+      own = duel?.eyes(i) ?? null; // 싸우는 석상은 스스로 눈을 뜬다
+    if (own !== null) return own;
     return stage.guard * Math.max(0.75 * (1 - smoothstep(d, 7, 12)), 0.8 * S.sitW, dark, S.mg);
   });
 }
@@ -970,6 +1002,7 @@ function dispel() {
   Object.assign(hush, { on: false, r: -9, k: 0 });
   storm.clear();
   seams?.clear();
+  duel?.reset();
   sorcery(0);
 }
 function sorcery(dt) {
@@ -1114,14 +1147,15 @@ function during(A, dt) {
       sparks.life[sparks.next] = sparks.max[sparks.next] = rnd(0.35, 1.0);
     }
   }
-  if (HITS[A.n] && t < 0.4) {
+  if (HITS[A.n] && t < 0.4 && !A.melee) {
     hitAt(A.n, v2);
     const d = hitDir(A.n, V3()),
       p = HITS[A.n].p,
       k = 1 - t / 0.4,
-      x = v2.x + d.x * 8 * k,
-      z = v2.z + d.z * 8 * k,
-      y = v2.y + 0.5 * k,
+      far = A.from ? Math.hypot(A.from.x - v2.x, A.from.z - v2.z) : 8,
+      x = v2.x + d.x * far * k,
+      z = v2.z + d.z * far * k,
+      y = v2.y + (A.from ? A.from.y - v2.y : 0.5) * k,
       q = 0.07 * p;
     for (let i = 0; i < 5 + 3 * p; i++)
       sparks.add(
@@ -1394,6 +1428,11 @@ function tick(dt) {
     wt = want ? clamp(diff * 7, -maxT, maxT) : bk ? -clamp(ix, -1, 1) * 1.1 : 0;
   S.turn = still || (turning && !tn.out) ? 0 : damp(S.turn, wt, 14, dt);
   S.head = wrap(S.head + S.turn * dt);
+  {
+    // 싸우는 동안에는 공격을 시작하면 석상 쪽으로 돌아선다
+    const foe = busy && !still && A.hits.length && A.t < A.hits[0].h && !HITS[A.n] && A.n !== '순간이동' && duel?.target(12);
+    if (foe) S.head = wrap(S.head + clamp(wrap(duel.bearing() - S.head) * 9, -5, 5) * dt);
+  }
   const face = clamp(1.15 - Math.abs(diff) * 0.62, 0.12, 1),
     goal =
       want && (!busy || air) && S.bv < 0.1
@@ -1424,6 +1463,7 @@ function tick(dt) {
     }
   });
   if (!Q || Q.m === 'go') wallThrone(hero.position);
+  if (!still) duel?.block(hero.position, 0.4);
   hero.position.x = clamp(hero.position.x, -HALF, HALF);
   hero.position.y = slope(hero.position.z) * smoothstep(3.6 - Math.abs(hero.position.x), 0, 0.4);
   {
@@ -1697,6 +1737,16 @@ function finish(dt, { want, busy, bk, still, Q, diff, wm, bw, us, g, aw, tw, sw_
   }
   floorU.uHitT.value += dt;
   floorU.uHero.value.copy(hero.position);
+  if (duel) {
+    const f = duel.foes.find((x) => x.mode !== 'sleep' && x.mode !== 'mend' && x.mode !== 'wake');
+    if (f)
+      floorU.uFoe.value.set(
+        f.root.position.x,
+        damp(floorU.uFoe.value.y, f.up ? 1 - 0.7 * Math.min(f.root.position.y, 1) : 0.45, 5, dt),
+        f.root.position.z,
+      );
+    else floorU.uFoe.value.y = damp(floorU.uFoe.value.y, 0, 4, dt);
+  }
   if (S.gone > 0.5) floorU.uHero.value.set(0, -9, 1e3);
   sorcery(dt);
   seams.step(dt, S, { dark: hush.k, still: view.still });
@@ -1704,12 +1754,15 @@ function finish(dt, { want, busy, bk, still, Q, diff, wm, bw, us, g, aw, tw, sw_
   blast.intensity = flash.p < 0.02 ? 0 : flash.p;
   blast.position.addScaledVector(flash.v, dt);
   flash.v.multiplyScalar(Math.exp(-2 * dt));
+  duel?.step(dt);
+  if (S.sit?.m === 'on' && duel?.target(9)) rise(); // 석상이 다가오면 왕좌에서 일어선다
   weather(dt);
   panes.forEach(([m, k]) => m.color.setScalar(k * stage.win));
   moon.intensity = 6.4;
   dust.step(dt);
   mist.step(dt, S.t, hero.position);
   bolts.step(dt, tip, camera.position);
+  zaps.step(dt, zapAt, camera.position);
   coldBolts.step(dt, coldBolts.t > 0 ? hitAt(S.att && HITS[S.att.n] ? S.att.n : '피격', V3()) : null, camera.position);
   hand(v2);
   sparks.step(dt, S.t, hero.position, v2, (2 * Math.tan((camera.fov * Math.PI) / 360)) / innerHeight);
@@ -1732,11 +1785,19 @@ function aimCamera(dt, { want, busy, bk, Q, us, sw_, ix, iy }) {
   cam.bobV += (-190 * cam.bob - 17 * cam.bobV) * dt;
   cam.bob += cam.bobV * dt;
   cam.free = Math.max(0, cam.free - dt);
-  if (want && !busy && !cam.free && !ptr.size && Q?.m !== 'turn')
+  if (want && !busy && !cam.free && !ptr.size && Q?.m !== 'turn' && !duel?.target(20))
     cam.dy += Math.sin(wrap(S.head + Math.PI - cam.dy)) * 1.05 * dt * clamp(S.v / WALK.v, 0, 1);
-  if (want && !busy && !cam.free && !ptr.size && iy < -0.6 && Math.abs(ix) < 0.3) {
+  if (want && !busy && !cam.free && !ptr.size && iy < -0.6 && Math.abs(ix) < 0.3 && !duel?.target(20)) {
     const e = wrap(Math.round(cam.dy / Math.PI) * Math.PI - cam.dy);
     if (Math.abs(e) < 0.75) cam.dy += e * 1.1 * dt * clamp(S.v / WALK.v, 0, 1.6);
+  }
+  const foe = !cam.free && !ptr.size && duel?.target(20);
+  if (foe) {
+    // 싸우는 동안에는 주인의 등 뒤에서 석상이 함께 보이게 돈다
+    const d = foe.root.position.distanceTo(hero.position),
+      side = lerp(0.1, 0.183, smoothstep(camera.aspect, 0.5, 1.3)), // 석상이 화면 가운데에서 비켜서는 각. 좁은 화면일수록 작게
+      to = wrap(duel.bearing() + Math.PI + clamp((side * (cam.dist + d)) / Math.max(d, 1), 0.12, 0.5) - cam.dy);
+    cam.dy += clamp(to * 2.2, -1.9, 1.9) * dt * smoothstep(Math.abs(to), 0.04, 0.35);
   }
   if (bk && !cam.free && !ptr.size && Math.cos(S.head + Math.PI - cam.dy) > 0)
     cam.dy += Math.sin(wrap(S.head + Math.PI - cam.dy)) * 0.9 * dt;
@@ -1744,10 +1805,11 @@ function aimCamera(dt, { want, busy, bk, Q, us, sw_, ix, iy }) {
   const dy = wrap(cam.dy - cam.yaw);
   cam.yaw += dy * (1 - Math.exp(-14 * dt));
   cam.pitch = damp(cam.pitch, cam.dp, 12, dt);
-  cam.dist = damp(cam.dist, cam.dd * (1 + 0.2 * us), 5, dt);
+  cam.loom = damp(cam.loom, duel?.loom ?? 0, 1.8, dt);
+  cam.dist = damp(cam.dist, cam.dd * (1 + 0.2 * us + 0.1 * cam.loom), 5, dt);
   cam.shake = Math.max(0, cam.shake - dt * 2.4);
   v1.copy(hero.position);
-  v1.y += lerp(lerp(1.66, 1.34, sw_), lerp(1.13, 1.25, sw_), smoothstep(cam.dist, 1.45, 4.1)) + cam.bob;
+  v1.y += lerp(lerp(1.66, 1.34, sw_), lerp(1.13, 1.25, sw_), smoothstep(cam.dist, 1.45, 4.1)) + cam.bob + 0.5 * cam.loom;
   v1.z -= 0.3 * sw_;
   cam.at.lerp(v1, 1 - Math.exp(-9 * dt));
   const cp = Math.cos(cam.pitch),
@@ -1945,11 +2007,12 @@ async function load() {
     $('bar').style.transform = `scaleX(${k * 0.92})`;
     $('open').textContent = Math.round(k * 95);
   });
-  const [H, hall, env, thr, ...tx] = await Promise.all([
+  const [H, hall, env, thr, foeBin, ...tx] = await Promise.all([
     unzip('hero.bin').then(unpackHero),
     gl('hall.bin'),
     unzip('env.bin').then(unpackEnv),
     gl('throne.bin'),
+    unzip('foe.bin'),
     ...['A', 'B', 'C'].flatMap((k) => [T(k + '_color', { srgb: true }), T(k + '_orm'), T(k + '_normal')]),
     T('hall_lit'),
     T('win_L', { srgb: true, flip: true }),
@@ -2170,13 +2233,13 @@ async function load() {
   const [lit, wl, wr, fc, fr, fnm, fli, tlit, elit, efl, wbig] = tx.slice(9);
   hall.scene.updateMatrixWorld(true);
   const NOISE = `#include <common>
-    float wh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1)))*43758.5453); } float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(wh(i), wh(i+vec2(1, 0)), f.x), mix(wh(i+vec2(0, 1)), wh(i+vec2(1, 1)), f.x), f.y); } varying vec3 vWq; uniform vec3 uHero; ${WITCH} ${STORM} ${STATUE}`;
+    float wh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1)))*43758.5453); } float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(wh(i), wh(i+vec2(1, 0)), f.x), mix(wh(i+vec2(0, 1)), wh(i+vec2(1, 1)), f.x), f.y); } varying vec3 vWq; uniform vec3 uHero; ${WITCH} ${STORM}`;
   /** 구운 빛을 그대로 쓰는 돌. shade면 인물 발밑을 어둡게 한다 */
   const stone = (map, gain, floorLevel = 0, amb = 1, flags = false) => {
     const m = new THREE.MeshBasicMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide });
     m.customProgramCacheKey = () => 'stone' + gain + floorLevel + amb + flags;
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, magicU, windU, stormU, statueU, { uHero: floorU.uHero });
+      Object.assign(s.uniforms, magicU, windU, stormU, { uHero: floorU.uHero });
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vWq;' + (flags ? FLAG_PARS : ''))
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (flags ? FLAG_MOVE : ''))
@@ -2194,7 +2257,7 @@ async function load() {
         `{ vec4 t = texture2D(map, vMapUv); vec2 g = vMapUv*900.; float n = wn(g)*.5+wn(g*2.3)*.3+wn(g*5.1)*.2; vec3 c = pow(t.rgb, vec3(3.5))*4.*${gain.toFixed(2)}*(.72+.56*n)+vec3(.0050, .0078, .0110)*${amb.toFixed(2)}*(.45+1.1*n);
     ${floorLevel ? 'if(vWq.y < .8 && uHero.y > .01){ vec2 d = vWq.xz-uHero.xz; c *= 1.-.62*exp(-dot(d, d)*4.5); }' : ''} c = witch(c)*dawn(vWq.z);
     if(uSky.x > .003){ vec3 N = cross(dFdx(vWq), dFdy(vWq)); N *= sign(dot(N, cameraPosition-vWq))/max(length(N), 1e-9); float k = dot(N, uSkyL); if(k > .02) k *= panes(vWq+N*.03, uSkyL, .09); c += pow(t.rgb, vec3(1.6))*(.7+.6*n)*SKYC*uSky.x*(.20+5.5*max(k, 0.)); }
-    ${floorLevel ? 'c += pow(t.rgb, vec3(1.4))*eyeGlow(vWq)*.9;' : ''} diffuseColor = vec4(c, t.a); }`,
+    diffuseColor = vec4(c, t.a); }`,
       );
     };
     return m;
@@ -2286,6 +2349,70 @@ async function load() {
   ground(TZ + 10, 440, fli, (x, z) => [(x + 8.6) / 17.2, -z / BAY]);
   ground(TZ - 12, TZ + 10, efl, (x, z) => [(x + 8.6) / 17.2, (TZ - z + 10) / 22]);
   hero.position.set(0, 0, -11);
+  const say = (n, o) => sound.play(n, o);
+  duel = new Duel(
+    {
+      ...{ S, hero, scene, statues, storm, dust, sparks, ravens, tip, tipL, clips, dur, gust, patchSkeleton, struck },
+      bones: H.bones,
+      nw: H.nw,
+      inverses: skeleton.boneInverses,
+      butt: far.clone(),
+      sound: say,
+      contact: () => contact['걷기'],
+      witch: () => S.mg > 0.5,
+      open: () => ready && view.name === 'play',
+      stop: (t) => (S.stop = Math.max(S.stop, t)),
+      shake: (k, at) => (cam.shake = Math.max(cam.shake, k * clamp(1.25 - at.distanceTo(hero.position) / 14, 0, 1))),
+      collide(p, r) {
+        solids(p.z, (x, z, q) => {
+          const dx = p.x - x,
+            dz = p.z - z,
+            d = Math.hypot(dx, dz),
+            R = q + r;
+          if (d < R && d > 1e-4) {
+            p.x = x + (dx / d) * R;
+            p.z = z + (dz / d) * R;
+          }
+        });
+        pushOut(p, r, boxes);
+        p.x = clamp(p.x, -HALF + 0.3, HALF - 0.3);
+        p.z = clamp(p.z, TZ - 5, 398);
+      },
+      /** 앞을 막은 기둥을 비껴가려면 방향을 얼마나 틀어야 하는가 */
+      around(p, ux, uz, r, d) {
+        let turn = 0;
+        for (const z of [p.z, p.z + uz * 3])
+          solids(z, (x, sz, q) => {
+            const fx = x - p.x,
+              fz = sz - p.z,
+              along = fx * ux + fz * uz,
+              side = fx * uz - fz * ux, // 양수면 왼쪽(+각도)에 있다
+              R = q + r + 0.15;
+            if (along < 0.1 || along > Math.min(3.6, d) || Math.abs(side) > R) return;
+            const k = -(side >= 0 ? 1 : -1) * (1 - 0.6 * (Math.abs(side) / R)) * 1.15 * smoothstep(3.6 - along, 0, 1.6);
+            if (Math.abs(k) > Math.abs(turn)) turn = k;
+          });
+        return turn;
+      },
+      floorHit(at) {
+        floorU.uHit.value.copy(at);
+        floorU.uHitT.value = 0;
+      },
+      cold(at) {
+        flare(at, COLD, 14, 3);
+        sparks.burst(at, 60, 1, 5, { hue: 1, g: 2, life: 0.6 });
+      },
+      zap(at) {
+        zapAt.copy(at);
+        zaps.fire(1.9, 0.6, S.mg > 0.5 ? 2 : 0, true);
+      },
+      framed() {
+        cam.dd = Math.max(cam.dd, 5.2);
+        cam.free = 0;
+      },
+    },
+    foeBin,
+  );
   resize();
   cam.at.set(0, 1.12, -11);
   tick(1 / 60);
@@ -2297,10 +2424,15 @@ async function load() {
     statues.mesh.visible =
       true; // 처음 쓸 때 끊기지 않게 미리 한 번 그려 둔다
   renderer.setRenderTarget(composer.renderTarget1); // 실제로 그리는 곳을 정해 두어야 같은 재질을 두 번 준비하지 않는다
+  const [first] = duel.foes;
+  first.mesh.material = first.mats.awake; // 깨어난 돌과 튀는 돌조각도 미리
+  duel.app.rubble.mesh.visible = zaps.mesh.visible = true;
   const compiled = renderer.compileAsync(scene, camera);
   renderer.setRenderTarget(null);
   await compiled;
   draw();
+  first.mesh.material = first.mats.sleep;
+  duel.app.rubble.mesh.visible = false;
   views = setupViews({
     ...{ S, cam, view, ptr, input, hero, bones, motion, clips, scene, camera, renderer, rig, sk, capeU, lessMotion },
     ...{
@@ -2396,7 +2528,8 @@ function frame(now) {
     raw = now - last;
   last = now;
   if (!ready || manual) return;
-  tick(dt);
+  S.stop = Math.max(0, S.stop - dt);
+  tick(S.stop ? dt * 0.1 : dt); // 세게 부딪히는 순간 잠깐 멎는다
   score(dt);
   draw(dt);
   quality(raw);
@@ -2437,6 +2570,7 @@ window.demo = {
   L: { key, moon, fireRim, low, bloom, torch },
   storm,
   statues,
+  duel: () => duel,
   seams: () => seams,
   score,
   thunder,

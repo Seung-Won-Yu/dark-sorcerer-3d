@@ -35,6 +35,8 @@
     <link rel="modulepreload" href="./lib/jsm/utils/SkeletonUtils.js" />
     <link rel="modulepreload" href="./src/assets.js" />
     <link rel="modulepreload" href="./src/cloth.js" />
+    <link rel="modulepreload" href="./src/duel.js" />
+    <link rel="modulepreload" href="./src/foe.js" />
     <link rel="modulepreload" href="./src/fx.js" />
     <link rel="modulepreload" href="./src/hud.js" />
     <link rel="modulepreload" href="./src/life.js" />
@@ -111,6 +113,14 @@
           <a href="#play" data-view-to="play">직접 움직이기</a>
         </div>
       </div>
+    </section>
+    <section id="duel" aria-label="석상과 싸우기">
+      <button id="wakefoe">석상 깨우기 <kbd>R</kbd></button>
+      <div class="foe">
+        <span id="foename">왼쪽 석상</span>
+        <div id="foehp" role="meter" aria-labelledby="foename" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></div>
+      </div>
+      <p id="foeend" role="status"></p>
     </section>
     <div class="hud">
       <div class="legs">

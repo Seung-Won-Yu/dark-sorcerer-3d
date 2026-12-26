@@ -289,11 +289,77 @@ input:focus-visible {
   outline-offset: 3px;
 }
 
+/* ───────── 석상과 싸우기: 평소에는 단추 하나, 싸우는 동안에는 그 자리에 남은 힘 */
+#duel {
+  position: fixed;
+  inset: calc(max(18px, env(safe-area-inset-top)) + 52px) 0 auto;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.8s 0.3s;
+  z-index: 2;
+}
+.ready #duel {
+  opacity: 1;
+}
+#wakefoe {
+  height: 34px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+#wakefoe kbd {
+  font: inherit;
+  margin-left: 6px;
+  color: var(--dim);
+}
+#duel .foe {
+  display: none;
+  width: min(420px, 62vw);
+  text-align: center;
+  font-size: 13px;
+  text-shadow: 0 0 8px #07090b;
+}
+#duel.on .foe {
+  display: block;
+}
+#duel.on #wakefoe {
+  display: none;
+}
+#foehp {
+  height: 5px;
+  margin-top: 6px;
+  background: rgba(9, 11, 13, 0.7);
+  outline: 1px solid var(--line);
+}
+#foehp::before {
+  content: '';
+  display: block;
+  height: 100%;
+  background: #7fb6e8;
+  transform: scaleX(var(--hp, 1));
+  transform-origin: left;
+  transition: transform 0.25s;
+}
+#foeend {
+  text-shadow: 0 0 8px #07090b;
+}
+@media (pointer: coarse) {
+  #wakefoe kbd {
+    display: none;
+  }
+}
+#foeend:empty {
+  display: none;
+}
+
 /* ───────── 네 화면 중 지금 화면만 보인다 */
 body:not([data-view='show']) .show,
 body:not([data-view='show']) .tip.turn,
 body[data-view='show'] .tip.look,
 body:not([data-view='play']) .hud,
+body:not([data-view='play']) #duel,
 body:not([data-view='motion']) .in-motion,
 body:not([data-view='model']) .in-model {
   display: none;
@@ -871,6 +937,12 @@ input[type='range']::-moz-range-thumb {
   nav a {
     height: 40px;
     padding: 0;
+  }
+  #duel {
+    top: calc(max(12px, env(safe-area-inset-top)) + 100px);
+  }
+  #wakefoe {
+    height: 40px;
   }
   #skip {
     right: max(16px, env(safe-area-inset-right));

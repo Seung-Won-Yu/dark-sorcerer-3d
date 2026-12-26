@@ -1,15 +1,19 @@
 // tools/web/manifest.py가 만든다. [크기, 내용 지문]
 export const files = {
   "env.bin": [267777, "9335cdc0"],
+  "foe.bin": [442351, "687014ad"],
   "gate.webp": [1668, "9fa0ada9"],
   "hall.bin": [436402, "b841b327"],
   "hero.bin": [6838171, "46f15834"],
   "sound/ambience.m4a": [194029, "7c9b822c"],
   "sound/bolt.m4a": [34636, "09456b2e"],
   "sound/cloth.m4a": [15831, "527f0f98"],
+  "sound/crack.m4a": [11655, "83d55d06"],
+  "sound/fall.m4a": [35772, "c0865b3c"],
   "sound/gather.m4a": [52827, "b6005d11"],
+  "sound/grind.m4a": [26198, "67f04962"],
   "sound/hit.m4a": [35570, "fb2de1f3"],
-  "sound/index.json": [606, "55dae9d7"],
+  "sound/index.json": [718, "ff8ad11b"],
   "sound/music/base.m4a": [486581, "603041a0"],
   "sound/music/dark.m4a": [156366, "f47df673"],
   "sound/music/entrance.m4a": [271518, "c179c20a"],
@@ -64,5 +68,5 @@ export const files = {
   "tex/win_L.avif": [45560, "495be18b"],
   "tex/win_R.avif": [61173, "1f080811"],
   "tex/win_big.avif": [63213, "174dbd8c"],
-  "throne.bin": [598947, "4f15906e"],
+  "throne.bin": [376461, "73e5210f"],
 };

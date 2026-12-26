@@ -80,6 +80,7 @@ const EYES = 0.5,
     [3.8, -24],
     [4.5, -31],
   ],
+  WORDS = 4.75, // 어둠 속에서 먼저 목소리가 들리고, 말이 끝나기 전에 일어선다
   RISE = 6.9;
 
 /** 화면과 단추를 잇고, 화면을 바꾸는 쪽(views.js)이 부를 함수를 돌려준다 */
@@ -99,6 +100,7 @@ export function setupShow(app) {
     rest: 0, // 다 일어선 뒤 머문 시간
     hold: false, // 첫 화면: 어둠 속에 눈빛만 켜 두고 들어오기를 기다린다
     glow: 0,
+    words: null, // 울리고 있는 말
     wait: 0,
     px: 0,
     py: 0,
@@ -226,7 +228,10 @@ export function setupShow(app) {
   function skip() {
     if (G.phase !== 'intro') return;
     if (G.hold) enter();
-    else G.out ||= 1e-3;
+    else {
+      G.out ||= 1e-3;
+      G.words?.stop();
+    }
   }
   function introStep(dt) {
     // 느린 기기에서는 장면이 밀리므로 등장 곡의 시각을 따라잡는다. 박자와 타격이 어긋나지 않는다
@@ -269,6 +274,7 @@ export function setupShow(app) {
       app.sound()?.play('천둥', { delay: 0.7, gain: 0.9 });
     }
     stage.body = 0.1 * smoothstep(t, 3, 4.4) + 0.45 * smoothstep(t, 4.5, 5.8) + 0.45 * smoothstep(t, 6, 8.2);
+    if (at(WORDS)) G.words = app.sound()?.play('등장말', { gain: 0.9 });
     if (t >= RISE && !G.rose) {
       G.rose = true;
       app.rise();

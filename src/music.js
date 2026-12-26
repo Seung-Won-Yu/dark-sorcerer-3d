@@ -7,7 +7,7 @@ const { damp, clamp, lerp } = MathUtils,
   LOOP = { base: 48, power: 48, dark: 24 },
   HOME = 11.2, // 등장 곡에서 배경 음악의 첫 박이 오는 때
   GAIN = { entrance: 0.8, base: 0.46, power: 0.56, dark: 0.36 };
-/** 큰 소리가 날 때 음악을 낮추는 크기와, 분위기를 달구는 정도 */
+/** 큰 소리가 날 때 음악을 낮추는 크기와, 분위기를 달구는 정도. 셋째 값이 있으면 그 소리가 시작할 때부터 그만큼(초) 낮춰 둔다 */
 const HITS = {
   천둥: [0.55, 0],
   먼천둥: [0.75, 0],
@@ -21,6 +21,9 @@ const HITS = {
   돌갈림: [0.8, 0.2],
   돌깨짐: [0.75, 0.5],
   무너짐: [0.5, 0.9],
+  등장말: [0.55, 0, 2.9],
+  주문1: [0.6, 0.6, 2],
+  주문2: [0.6, 0.6, 2],
 };
 export const TRACKS = ['entrance', ...Object.keys(LOOP)];
 
@@ -95,13 +98,13 @@ export class Music {
     return { s, g };
   }
   /** 소리 하나가 delay초 뒤에 크게 울린다 */
-  hit(name, delay, gain) {
+  hit(name, delay, gain, lead = 0) {
     if (!HITS[name]) return;
-    const [dip, heat] = HITS[name],
+    const [dip, heat, hold] = HITS[name],
       k = Math.min(gain, 1),
-      t = this.ctx.currentTime + delay;
+      t = this.ctx.currentTime + (hold ? Math.max(delay - lead, 0) : delay);
     this.dip.gain.setTargetAtTime(lerp(1, dip, k), Math.max(t - 0.05, 0), 0.03);
-    this.dip.gain.setTargetAtTime(1, t + 0.45, 0.55);
+    this.dip.gain.setTargetAtTime(1, t + (hold ?? 0.45), 0.55);
     this.heat = Math.max(this.heat, heat * k);
   }
   /** at: 등장 장면의 시각(없으면 null), power·dark: 0~1, soft: 조용히 둘 화면인가 */

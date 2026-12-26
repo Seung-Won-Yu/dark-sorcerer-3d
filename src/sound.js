@@ -64,7 +64,7 @@ export class Sound {
     s.buffer = b;
     s.playbackRate.value = rate;
     g.gain.value = gain;
-    this.music.hit(name, Math.max(delay, 0), gain);
+    this.music.hit(name, Math.max(delay, 0), gain, (this.pre[name] || 0) / rate);
     s.connect(g).connect(this.out);
     s.start(c.currentTime + Math.max(w, 0), Math.max(-w, 0) * rate);
     const h = {

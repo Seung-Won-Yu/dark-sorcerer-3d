@@ -563,6 +563,7 @@ const S = {
   sitW: 0,
   chin: false, // 왕좌에서 턱을 괴고 있는가
   chinW: 0,
+  words: false, // 지난번에 외운 주문
   stop: 0, // 부딪히는 순간 멎어 있는 시간
   bored: 12, // 이만큼(초) 가만히 서 있으면 망토를 젖힌다
   step: 0,
@@ -710,7 +711,10 @@ function begin(n, t = RULE[n]?.from ?? clips[n].span?.[0] ?? 0, loud = true) {
       ...(HITS[n] ? { rate: HITS[n].tone * rnd(0.97, 1.03), gain: Math.min(0.75 + 0.25 * HITS[n].p, 1.1) } : {}),
     }),
   );
-  if (n === '마법진') say('손뻗기', { delay: wait(3.13), gain: 0.9, rate: 0.85 });
+  if (n === '마법진') {
+    say('손뻗기', { delay: wait(3.13), gain: 0.9, rate: 0.85 });
+    if (loud) say('주문' + (1 + (S.words = !S.words)), { delay: wait(3.2), gain: 0.85 }); // 마지막 외침이 터지는 순간에 맞는다
+  }
   if (n === '순간이동') {
     say('천', { delay: 0.1, gain: 0.9 });
     say('천', { delay: 0.85, gain: 0.7, rate: 1.15 });

@@ -18,7 +18,7 @@ Vanilla JavaScript · Three.js · Blender · Python
 
 </div>
 
-> **English** — An armored dark sorcerer you can move in the browser. Walk, fly, cast spells, and wake the statues beside the throne to fight them. Press `R` to wake a statue and `P` for photo mode. The page follows your browser language, or [open it in English](https://seung-won-yu.github.io/dark-sorcerer-3d/?lang=en).
+> **English** — An armored dark sorcerer you can move in the browser. Walk, fly, cast spells, and wake the statues beside the throne to fight them. Bring one down and both come for you next time. Press `R` to wake a statue and `P` for photo mode. The page follows your browser language, or [open it in English](https://seung-won-yu.github.io/dark-sorcerer-3d/?lang=en).
 
 ## 둘러보기
 
@@ -53,6 +53,10 @@ Vanilla JavaScript · Three.js · Blender · Python
     <td><img src="docs/model.jpg" alt="부품을 벌려 보는 화면"><br><sub>모델링 보기</sub></td>
   </tr>
   <tr>
+    <td><img src="docs/win.jpg" alt="두 석상을 무너뜨린 뒤 지팡이를 치켜들고, 성의 불이 초록으로 타오르는 모습"><br><sub>두 석상을 무너뜨렸을 때</sub></td>
+    <td><img src="docs/lose.jpg" alt="불이 꺼진 성에서 무릎을 꿇은 인물과 그 앞에 선 두 석상"><br><sub>쓰러졌을 때</sub></td>
+  </tr>
+  <tr>
     <td><img src="docs/photo.jpg" alt="시간을 멈추고 세로 비율로 사진을 찍는 화면"><br><sub>사진 찍기</sub></td>
     <td><img src="docs/floor.jpg" alt="화로의 불빛과 인물이 돌바닥에 희미하게 비치는 모습"><br><sub>돌바닥에 비치는 불빛</sub></td>
   </tr>
@@ -64,6 +68,8 @@ Vanilla JavaScript · Three.js · Blender · Python
 - **성** — 주먹을 쥐면 가까운 화로부터 하나씩 꺼지고, 다시 쥐면 먼 데서부터 살아납니다. 큰 마법을 쓰면 불빛이 초록으로 바뀌고, 까마귀가 날아오르고, 향로와 기둥의 천이 흔들립니다.
 - **폭풍** — 번개가 치면 창 모양 빛이 바닥과 벽에 드리웁니다. 천둥은 가까울수록 빨리, 멀수록 늦게 따라옵니다.
 - **석상** — 인물이 다가오거나 앉으면, 또는 불이 꺼지면 눈을 뜹니다. `R`을 누르면 돌을 깨고 받침에서 뛰어내려 덤빕니다. 맞은 자리부터 금이 가고, 마지막에는 조각조각 무너집니다.
+- **싸움** — 처음에는 석상 하나가 깨어나고, 무너뜨리면 다음부터 둘이 함께 덤빕니다. 둘이어도 한 번에 하나씩만 때립니다. 맞으면 힘이 닳고, `I`로 기운을 모으면 되찾습니다. 이기면 성의 불이 초록으로 타오르고, 지면 불이 꺼지며 무릎을 꿇습니다. 가장 빨리 이긴 시간은 그 기기에 남습니다.
+- **망토** — 돌아서면 한 박자 늦게 따라오고, 멈추면 앞으로 쏠렸다 가라앉고, 바람이 불면 부풉니다.
 - **바닥** — 인물과 불꽃, 번개가 젖은 듯한 돌바닥에 희미하게 비칩니다.
 - **갑옷** — 마법을 쓰면 안에 찬 기운이 판과 판 사이로 새어 나옵니다. 기운을 모을 때는 손으로 모이고, 마법진은 발끝에서, 순간이동은 가슴에서 퍼집니다.
 - **목소리** — 일어설 때와 마법진을 그릴 때 가면 속에서 낮게 울리는 말을 합니다. 뜻이 없는 지어낸 언어입니다.
@@ -77,14 +83,14 @@ Vanilla JavaScript · Three.js · Blender · Python
 | `Shift` | 뛰기 | `Space` | 떠오르기·내려서기 |
 | `X` | 뒷걸음 | `E` | 순간이동 |
 | `J` | 베기 | `U` | 번개 부르기 |
-| `K` | 내려찍기 | `I` | 기운 모으기 |
+| `K` | 내려찍기 | `I` | 기운 모으기(싸울 때는 힘 되찾기) |
 | `L` | 불꽃 쏘기 | `H` | 공격 맞기(누를 때마다 다름) |
 | `F` | 왕좌에 앉기 | `T` | 턱 괴기(왕좌로 가서 앉은 뒤) |
 | `V` | 망토 젖히기 | `G` | 성의 불 끄고 켜기(앉아서도) |
 | `R` | 석상 깨우기 | `P` | 사진 찍기 |
 | `M` | 소리 켜고 끄기 | `N` | 음악만 켜고 끄기 |
 
-휴대폰에서는 화면의 조작판과 단추를 씁니다. 자주 쓰는 다섯 개가 먼저 보이고, 나머지는 '더 보기'에 있습니다.
+휴대폰에서는 화면의 조작판과 단추를 씁니다. 자주 쓰는 다섯 개가 먼저 보이고, 나머지는 '더 보기'에 있습니다. 다른 앱에 다녀오거나 메모리가 모자라 3D 화면이 멈추면, 있던 자리에서 저절로 다시 열립니다.
 
 <details>
 <summary>화면별 조작과 접근성</summary>
@@ -125,6 +131,10 @@ Vanilla JavaScript · Three.js · Blender · Python
 | 18 | **목소리** ([0697a74](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/0697a74)) | 성대의 떨림과 입안의 울림을 계산해 낮은 목소리 세 마디를 만들었습니다. |
 | 19 | **사진과 영어** ([d02c3e0](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/d02c3e0)) | 시간을 멈추고 찍는 사진 화면과 영어 화면을 더했습니다. |
 | 20 | **코드 정리** ([2ef095f](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/2ef095f)) | 2,680줄이던 `main.js`를 역할별로 나누고, 올릴 때마다 도는 자동 검사를 붙였습니다. |
+| 21 | **휴대폰** ([f4d1c81](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/f4d1c81)) | 휴대폰에는 면을 절반으로 줄인 캐릭터와 작은 그림을 보내고, 멈춘 화면이 저절로 다시 열리게 했습니다. |
+| 22 | **살아 있는 망토** ([b56bb1d](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/b56bb1d)) | 미리 계산한 천 모양 위에 지금의 움직임과 바람을 얹었습니다. |
+| 23 | **이기고 지는 싸움** ([200ce51](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/200ce51)) | 인물에게도 닳는 힘을 주고, 두 석상이 함께 덤비게 하고, 이긴 장면과 진 장면을 넣었습니다. |
+| 24 | **실제 화면 검사** ([e79b1fe](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/e79b1fe)) | 올릴 때마다 진짜 브라우저로 등장부터 싸움까지 해 보게 했습니다. |
 
 <table>
   <tr>
@@ -138,28 +148,31 @@ Vanilla JavaScript · Three.js · Blender · Python
 | 문제와 원인 | 고친 방법 | 결과 |
 | --- | --- | --- |
 | **인물이 피규어처럼 보임**<br>쇠 색이 실제 강철의 10분의 1쯤으로 어둡고, 카메라가 머리 높이에서 내려다봄 | 강철·놋쇠·무쇠의 반사를 나누고, 허리 높이에서 올려다보게 함 | 위 사진 |
-| **받는 자료가 큼**<br>정점과 동작을 소수점 그대로 담음 | 정수로 바꿔 같은 자리 바이트끼리 모아 압축, 그림은 AVIF | 80.7 MB → 12.1 MB |
+| **받는 자료가 큼**<br>정점과 동작을 소수점 그대로 담음 | 정수로 바꿔 같은 자리 바이트끼리 모아 압축, 그림은 AVIF | 80.7 MB → 12.7 MB |
 | **첫 화면이 늦게 뜸**<br>3D 자료를 다 받아야 들어가기 단추가 보임 | 어둠 속 눈빛을 그림 한 장으로 먼저 띄우고, 3D는 뒤에서 받음 | 6.7초 → 0.2초 (20 Mbps) |
 | **웹에서 관절이 Blender와 다름**<br>일반적인 뼈대 계산은 비틀리는 곳이 최대 5 cm 어긋남 | 이중 사원수로 계산 | 몸의 95%가 0.7 mm 안 |
 | **처음 12초 동안 끊김**<br>선명한 그림을 한 번에 바꿔 끼움 | 512픽셀 조각으로 나눠 채움 | 끊긴 장 18개 → 1개 |
 | **사파리 엔진에서 늦게 열림**<br>같은 재질을 두 번 준비함 | 준비할 때와 그릴 때의 조건을 맞춤 | 13.4초 → 1.2초 |
 | **바쁜 컴퓨터에서 등장 장면이 음악보다 늦음**<br>장면과 음악이 시간을 따로 잼 | 장면이 음악의 시각을 따라감 | 최대 2초 → 0.3초 안팎 |
 | **음악에서 일어서는 순간이 약함**<br>바로 앞과 소리 크기 차이가 작음 | 합창·금관·오르간·북을 더해 그 순간을 키움 | 바로 앞보다 7 dB → 12 dB 큼 |
+| **휴대폰에도 PC와 같은 자료를 보냄**<br>작은 화면에서는 보이지 않는 면과 그림까지 받음 | 있던 점만 골라 남겨 뼈대와 천이 그대로 맞는 가벼운 캐릭터를 따로 만듦 | 12.7 MB → 7.6 MB |
+| **느린 기기에서 새로고침하면 열리지 않음**<br>코드를 미리 받는 줄이 three.js의 위치를 알려 주는 줄보다 앞에 있음 | 두 줄의 순서를 바꾸고, 되풀이 새로고침을 검사에 넣음 | 40번 중 34번 실패 → 0번 (속도를 8분의 1로 늦춘 Chrome) |
 
 ## 성능
 
-| 항목 | 처음 시제품 | 지금 |
-| --- | ---: | ---: |
-| 3D 장면이 열릴 때까지 받는 자료 | 80.7 MB | **12.1 MB** |
-| 캐릭터와 동작 파일 | 63.5 MB | **6.8 MB** |
-| 재질을 준비하는 횟수 | 83번 | **57번** |
+| 항목 | 처음 시제품 | 지금(PC) | 지금(휴대폰) |
+| --- | ---: | ---: | ---: |
+| 3D 장면이 열릴 때까지 받는 자료 | 80.7 MB | **12.7 MB** | **7.6 MB** |
+| 캐릭터와 동작 파일 | 63.5 MB | **6.8 MB** | **2.9 MB** |
+| 캐릭터의 삼각형 | 30만 개 | **30만 개** | **14만 개** |
+| 재질을 준비하는 횟수 | 83번 | **57번** | **56번** |
 
 - 천의 압축 오차는 99.9%가 12 mm 안쪽입니다.
 - PC에서는 장면이 열린 뒤 더 선명한 그림을 채웁니다. 효과음(0.9 MB)과 음악 네 곡(1.4 MB)도 뒤에 받고, 데이터 절약을 켠 기기에서는 음악을 켤 때 받습니다.
-- 석상 하나와 싸우는 동안에도 한 장에 걸린 시간은 가운데 값 16.7 ms로, 초당 60장을 지켰습니다. 바닥 반사는 한 장에 0.7 ms쯤 더 듭니다.
+- 두 석상이 함께 덤벼도 한 장을 만드는 시간은 석상이 없을 때보다 2 ms쯤만 늡니다. 바닥 반사는 한 장에 0.7 ms쯤 더 듭니다.
 - 느린 기기에서는 바닥 반사부터 끄고, 그래도 느리면 해상도를 한 단계씩 낮춥니다.
 
-개발용 Mac(Apple M4 Pro)의 Chrome에서 조작 화면은 1728×1080과 390×844, 전시 화면은 1728×1080에서 초당 60장으로 쟀습니다. 다른 무거운 프로그램이 함께 돌 때는 잠깐씩 끊겼습니다. 실제 휴대폰에서는 아직 재지 않았습니다.
+개발용 Mac(Apple M4 Pro)의 Chrome에서 조작 화면은 1728×1080과 390×844, 전시 화면은 1728×1080에서 초당 60장으로 쟀습니다. 다른 무거운 프로그램이 함께 돌 때는 잠깐씩 끊겼습니다. 휴대폰의 숫자는 Chrome에서 휴대폰 화면을 흉내 내어 잰 것이고, 실제 휴대폰에서는 아직 재지 않았습니다.
 
 ## 로컬 실행
 
@@ -191,12 +204,13 @@ src/
   follow.js         따라가는 카메라
   motion.js         동작 섞기: 속도와 가속도가 끊기지 않게 잇는다
   cloth.js          망토와 치마: Blender에서 계산한 천 모양을 그래픽카드에서 섞는다
+  cape.js           지금의 움직임과 바람을 망토에 얹기
   skin.js           갑옷·천 재질
   magic.js  fx.js   마법진, 번개, 불티, 안개, 베기 궤적
   seam.js           갑옷 틈에서 새어 나오는 빛
   storm.js          창밖의 구름과 번개, 창으로 드는 빛
   statue.js         석상의 눈빛
-  duel.js  foe.js   석상과의 싸움, 깨어난 석상
+  duel.js  foe.js   싸움의 규칙과 이기고 지는 장면, 깨어난 석상
   life.js           까마귀, 향로, 기둥의 천
   sound.js          효과음과 목소리
   music.js          등장 곡과 세 겹의 배경 음악을 장면에 맞춰 섞는다
@@ -205,17 +219,26 @@ src/
   hud.js            조작 단추와 조이스틱
   photo.js          사진 찍기
   lang.js           한국어와 영어
+  revive.js         멈춘 화면 다시 열기
   pack.js assets.js 자료 받기와 풀기
-assets/             웹용으로 줄인 모델·그림·소리
+assets/             웹용으로 줄인 모델·그림·소리(hero_s.bin과 tex/s/는 휴대폰용)
 lib/                Three.js r188 (MIT)
 tools/              제작에 쓴 Blender·Python 스크립트와 검사
 ```
 
-고친 뒤에는 검사를 돌립니다. 코드 문법과 파일끼리의 연결, 자료 목록, 영어 표, 문서의 링크를 봅니다. GitHub에 올릴 때도 같은 검사가 돕니다.
+고친 뒤에는 검사 두 가지를 돌립니다. GitHub에 올릴 때도 같은 검사가 돕니다.
 
 ```bash
 node tools/check.mjs
 ```
+
+코드 문법과 파일끼리의 연결, 자료 목록, 영어 표, 문서의 링크를 봅니다.
+
+```bash
+node tools/play.mjs
+```
+
+컴퓨터에 깔린 Chrome을 따로 띄워 등장 장면, 모든 동작, 싸움에서 이기고 지기, 네 화면과 영어, 멈춘 화면 되살리기, 휴대폰 화면을 실제로 해 봅니다. Node 20 이상이면 되고 설치할 것은 없습니다. `node tools/play.mjs 싸움`처럼 하나만 고를 수도 있고, 걸리면 그때의 화면이 사진으로 남습니다.
 
 - `assets/`의 파일을 바꿨으면 `python3 tools/web/manifest.py`를 실행합니다. 받는 크기와 버전 표시가 갱신되어 방문자가 예전 파일을 보지 않습니다.
 - `src/`에 파일을 더하거나 뺐으면 `python3 tools/web/preload.py`를 실행합니다.

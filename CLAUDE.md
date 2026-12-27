@@ -67,7 +67,15 @@ git config user.email "181206300+Seung-Won-Yu@users.noreply.github.com"
 
 ## 모델과 동작을 다시 만들 때
 
-원본은 크고 공개할 수 없어 저장소에 없다. 저장소 주인에게 받은 원본 폴더의 `character`, `shared`, `web`을 `tools/` 안에 합쳐 넣으면 스크립트가 찾는 자리에 놓인다. `.gitignore`에 적혀 있어 커밋되지 않는다.
+원본은 크고 공개할 수 없어 비공개 저장소 [dark-sorcerer-source](https://github.com/Seung-Won-Yu/dark-sorcerer-source)에 따로 있다(저장소 주인만 열린다). 화면, 싸움, 소리만 고칠 때는 받지 않아도 된다. 필요하면 이 폴더에서 아래를 차례로 돌린다. 1.3 GB를 받아 스크립트가 찾는 자리에 풀고, `.gitignore`에 적혀 있어 커밋되지 않는다.
+
+```bash
+export GH_TOKEN=$(gh auth token --user Seung-Won-Yu)
+gh release download -R Seung-Won-Yu/dark-sorcerer-source -p character.tar -p shared.tar -p web.tar -D tools
+for f in character shared web; do tar -xf tools/$f.tar -C tools && rm tools/$f.tar; done
+```
+
+원본을 고쳤으면 같은 이름으로 묶어 그 저장소에 새 릴리스로 올린다. 이 컴퓨터에만 두면 잃어버리기 쉽다.
 
 | 원본 | 쓰임 |
 | --- | --- |

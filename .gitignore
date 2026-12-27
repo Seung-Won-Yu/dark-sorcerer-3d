@@ -5,6 +5,7 @@ __pycache__/
 *.npz
 *.npy
 # 공개하지 않는 원본. 놓는 자리는 CLAUDE.md에 있다
+/tools/*.tar
 /tools/character/원본/
 /tools/character/질감/
 /tools/character/*.mp4

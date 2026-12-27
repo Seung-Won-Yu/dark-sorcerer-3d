@@ -8,9 +8,9 @@
 
 Vanilla JavaScript · Three.js · Blender · Python
 
-[둘러보기](#둘러보기) · [조작](#조작) · [작업 내역](#작업-내역) · [성능](#성능) · [로컬 실행](#로컬-실행) · [이용 조건](TERMS.md)
+[둘러보기](#둘러보기) · [성에서 일어나는 일](#성에서-일어나는-일) · [조작](#조작) · [작업 내역](#작업-내역) · [성능](#성능) · [로컬 실행](#로컬-실행) · [이용 조건](TERMS.md)
 
-![불 꺼진 성에서 화로가 차례로 타오르고 왕좌의 인물이 일어서는 등장 장면](docs/entrance.webp)
+<img src="docs/entrance.webp" width="100%" alt="불 꺼진 성에서 화로가 차례로 타오르고 왕좌의 인물이 일어서는 등장 장면">
 
 동작&nbsp;**25가지** · 뼈대&nbsp;**19개** · 삼각형&nbsp;**30만&nbsp;개**<br>
 첫&nbsp;화면&nbsp;**0.2초**&nbsp;(20&nbsp;Mbps) · **60&nbsp;fps**&nbsp;(M4&nbsp;Pro)
@@ -36,32 +36,46 @@ Vanilla JavaScript · Three.js · Blender · Python
     <td width="50%"><img src="docs/staff.jpg" alt="지팡이 끝의 불씨를 가까이 본 전시 화면"><br><sub>전시: 지팡이</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/throne.jpg" alt="왕좌에 기대어 턱을 괸 모습"><br><sub>왕좌에서 턱 괴기</sub></td>
-    <td><img src="docs/dark.jpg" alt="불이 꺼진 성에서 눈빛과 지팡이 불씨만 남은 모습"><br><sub>성의 불을 끈 뒤</sub></td>
+    <td width="50%"><img src="docs/motion.jpg" alt="내려찍기 동작을 멈춰 보는 화면"><br><sub>동작 보기</sub></td>
+    <td width="50%"><img src="docs/model.jpg" alt="부품을 벌려 보는 화면"><br><sub>모델링 보기</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/storm.jpg" alt="불 꺼진 성의 큰 창 너머로 번개가 치고 바닥에 창빛이 비치는 모습"><br><sub>창밖에 번개가 칠 때</sub></td>
-    <td><img src="docs/statues.jpg" alt="왕좌 양옆에서 눈을 뜬 두 석상"><br><sub>눈을 뜬 석상</sub></td>
+    <td width="50%"><img src="docs/win.jpg" alt="무너진 석상 옆에서 지팡이를 치켜들고, 성의 불이 초록으로 타오르는 모습"><br><sub>두 석상을 무너뜨렸을 때</sub></td>
+    <td width="50%"><img src="docs/lose.jpg" alt="불이 꺼진 성에서 무릎을 꿇은 인물과 그 뒤에 선 석상"><br><sub>쓰러졌을 때</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/seam-green.jpg" alt="순간이동해 나타난 뒤 가슴판 틈에서 초록빛이 새어 나오는 모습"><br><sub>갑옷 틈의 빛: 순간이동</sub></td>
-    <td><img src="docs/seam-fire.jpg" alt="왼손에 불을 모은 뒤 갑옷 틈이 달아오른 모습"><br><sub>갑옷 틈의 빛: 기운 모으기</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/motion.jpg" alt="내려찍기 동작을 멈춰 보는 화면"><br><sub>동작 보기</sub></td>
-    <td><img src="docs/model.jpg" alt="부품을 벌려 보는 화면"><br><sub>모델링 보기</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/win.jpg" alt="두 석상을 무너뜨린 뒤 지팡이를 치켜들고, 성의 불이 초록으로 타오르는 모습"><br><sub>두 석상을 무너뜨렸을 때</sub></td>
-    <td><img src="docs/lose.jpg" alt="불이 꺼진 성에서 무릎을 꿇은 인물과 그 앞에 선 두 석상"><br><sub>쓰러졌을 때</sub></td>
-  </tr>
-  <tr>
-    <td><img src="docs/photo.jpg" alt="시간을 멈추고 세로 비율로 사진을 찍는 화면"><br><sub>사진 찍기</sub></td>
-    <td><img src="docs/floor.jpg" alt="화로의 불빛과 인물이 돌바닥에 희미하게 비치는 모습"><br><sub>돌바닥에 비치는 불빛</sub></td>
+    <td width="50%"><img src="docs/throne.jpg" alt="왕좌에 기대어 턱을 괸 모습"><br><sub>왕좌에서 턱 괴기</sub></td>
+    <td width="50%"><img src="docs/dark.jpg" alt="불이 꺼진 성에서 눈빛과 지팡이 불씨만 남은 모습"><br><sub>성의 불을 끈 뒤</sub></td>
   </tr>
 </table>
 
-![마법진을 그리고 순간이동하는 모습](docs/magic.webp)
+<details>
+<summary>사진 더 보기</summary>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/storm.jpg" alt="불 꺼진 성의 큰 창 너머로 번개가 치고 바닥에 창빛이 비치는 모습"><br><sub>창밖에 번개가 칠 때</sub></td>
+    <td width="50%"><img src="docs/statues.jpg" alt="왕좌 양옆에서 눈을 뜬 두 석상"><br><sub>눈을 뜬 석상</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/seam-green.jpg" alt="순간이동해 나타난 뒤 가슴판 틈에서 초록빛이 새어 나오는 모습"><br><sub>갑옷 틈의 빛: 순간이동</sub></td>
+    <td width="50%"><img src="docs/seam-fire.jpg" alt="왼손에 불을 모은 뒤 갑옷 틈이 달아오른 모습"><br><sub>갑옷 틈의 빛: 기운 모으기</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/photo.jpg" alt="시간을 멈추고 세로 비율로 사진을 찍는 화면"><br><sub>사진 찍기</sub></td>
+    <td width="50%"><img src="docs/floor.jpg" alt="화로의 불빛과 인물이 돌바닥에 희미하게 비치는 모습"><br><sub>돌바닥에 비치는 불빛</sub></td>
+  </tr>
+</table>
+
+</details>
+
+![휴대폰에서 본 전시, 조작, 싸움, 동작 보기 화면](docs/phone.jpg)
+
+<div align="center"><sub>휴대폰에서는 화면의 조작판과 단추로 움직입니다</sub></div>
+
+## 성에서 일어나는 일
+
+<img src="docs/magic.webp" width="100%" alt="마법진을 그리고 순간이동하는 모습">
 
 - **인물** — 가만히 서 있으면 고개가 한 박자 늦게 마우스를 따라와 내려다보고, 이따금 망토를 젖힙니다. 왕좌에 앉혀 두면 스스로 턱을 괩니다.
 - **성** — 주먹을 쥐면 가까운 화로부터 하나씩 꺼지고, 다시 쥐면 먼 데서부터 살아납니다. 큰 마법을 쓰면 불빛이 초록으로 바뀌고, 까마귀가 날아오르고, 향로와 기둥의 천이 흔들립니다.
@@ -89,7 +103,7 @@ Vanilla JavaScript · Three.js · Blender · Python
 | `R` | 석상 깨우기 | `P` | 사진 찍기 |
 | `M` | 소리 켜고 끄기 | `N` | 음악만 켜고 끄기 |
 
-휴대폰에서는 화면의 조작판과 단추를 씁니다. 자주 쓰는 다섯 개가 먼저 보이고, 나머지는 '더 보기'에 있습니다. 다른 앱에 다녀오거나 메모리가 모자라 3D 화면이 멈추면, 있던 자리에서 저절로 다시 열립니다.
+휴대폰에서는 자주 쓰는 다섯 개가 먼저 보이고, 나머지는 '더 보기'에 있습니다. 다른 앱에 다녀오거나 메모리가 모자라 3D 화면이 멈추면, 있던 자리에서 저절로 다시 열립니다.
 
 <details>
 <summary>화면별 조작과 접근성</summary>
@@ -107,6 +121,17 @@ Vanilla JavaScript · Three.js · Blender · Python
 ## 작업 내역
 
 ### 만든 순서
+
+| 묶음 | 한 일 |
+| --- | --- |
+| **모델과&nbsp;성** (1~4) | 캐릭터를 8등신으로 다듬어 가면과 갑옷을 다시 만들고, 동작과 천, 왕좌가 있는 성을 만들었습니다. |
+| **웹으로&nbsp;옮기기**&nbsp;(5~8) | 삼각형을 107만 개에서 30만 개로, 받는 자료를 80.7 MB에서 12.7 MB로 줄여 브라우저에서 움직이게 했습니다. |
+| **연출** (9~13) | 왕좌에서 일어서는 등장 장면, 부위별 전시, 몸짓, 창밖의 번개, 갑옷 틈의 빛, 음악을 더했습니다. |
+| **놀거리** (14~19) | 조작 단추와 첫 화면을 고치고, 석상과의 싸움, 바닥 반사, 목소리, 사진, 영어를 넣었습니다. |
+| **완성도** (20~25) | 코드를 나누고, 휴대폰용 자료와 살아 있는 망토, 이기고 지는 싸움, 실제 화면 검사를 더한 뒤 전체를 점검했습니다. |
+
+<details>
+<summary>25단계 모두 보기</summary>
 
 | | 단계 | 한 일 |
 | :---: | --- | --- |
@@ -134,6 +159,9 @@ Vanilla JavaScript · Three.js · Blender · Python
 | 22 | **살아 있는 망토** ([b56bb1d](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/b56bb1d)) | 미리 계산한 천 모양 위에 지금의 움직임과 바람을 얹었습니다. |
 | 23 | **이기고 지는 싸움** ([200ce51](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/200ce51)) | 인물에게도 닳는 힘을 주고, 두 석상이 함께 덤비게 하고, 이긴 장면과 진 장면을 넣었습니다. |
 | 24 | **실제 화면 검사** ([e79b1fe](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/e79b1fe)) | 올릴 때마다 진짜 브라우저로 등장부터 싸움까지 해 보게 했습니다. |
+| 25 | **마무리 점검** ([e6fee81](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/e6fee81), [35a8ef7](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/35a8ef7)) | 모든 화면의 정렬선과 단추 높이를 맞추고, 연결이 끊겨도 다시 받거나 이유를 알리게 했습니다. |
+
+</details>
 
 <table>
   <tr>
@@ -156,6 +184,7 @@ Vanilla JavaScript · Three.js · Blender · Python
 | **음악에서 일어서는 순간이 약함**<br>바로 앞과 소리 크기 차이가 작음 | 합창·금관·오르간·북을 더해 그 순간을 키움 | 바로 앞보다 7 dB → 12 dB 큼 |
 | **휴대폰에도 PC와 같은 자료를 보냄**<br>작은 화면에서는 보이지 않는 면과 그림까지 받음 | 있던 점만 골라 남겨 뼈대와 천이 그대로 맞는 가벼운 캐릭터를 따로 만듦 | 12.7 MB → 7.6 MB |
 | **느린 기기에서 새로고침하면 열리지 않음**<br>코드를 미리 받는 줄이 three.js의 위치를 알려 주는 줄보다 앞에 있음 | 두 줄의 순서를 바꾸고, 되풀이 새로고침을 검사에 넣음 | 40번 중 34번 실패 → 0번 (속도를 8분의 1로 늦춘 Chrome) |
+| **연결이 끊기면 0%에서 멈춤**<br>코드 파일을 못 받은 것은 화면 오류로 올라오지 않아 알아채지 못함 | 받기 실패를 따로 듣고, 큰 자료는 받다가 끊겨도 다시 받음 | 멈춘 채 안내 없음 → 다시 받아서 열리거나 이유와 단추가 보임 |
 
 ## 성능
 
@@ -231,13 +260,13 @@ tools/              제작에 쓴 Blender·Python 스크립트와 검사
 node tools/check.mjs
 ```
 
-코드 문법과 파일끼리의 연결, 자료 목록, 영어 표, 문서의 링크를 봅니다.
+코드 문법과 파일끼리의 연결, 자료와 소리 목록, PC용과 휴대폰용 캐릭터의 짝, 영어 표, 문서의 링크를 봅니다.
 
 ```bash
 node tools/play.mjs
 ```
 
-컴퓨터에 깔린 Chrome을 따로 띄워 등장 장면, 모든 동작, 싸움에서 이기고 지기, 네 화면과 영어, 멈춘 화면 되살리기, 휴대폰 화면을 실제로 해 봅니다. Node 20 이상이면 되고 설치할 것은 없습니다. `node tools/play.mjs 싸움`처럼 하나만 고를 수도 있고, 걸리면 그때의 화면이 사진으로 남습니다.
+컴퓨터에 깔린 Chrome을 따로 띄워 등장 장면, 모든 동작, 싸움에서 이기고 지기, 네 화면과 영어, 휴대폰 화면(가장 좁은 320칸까지), 멈춘 화면 되살리기, 연결이 끊겼을 때를 실제로 해 보고, 그림과 소리를 빠짐없이 펼쳐 봅니다. Node 20 이상이면 되고 설치할 것은 없습니다. `node tools/play.mjs 싸움`처럼 하나만 고를 수도 있고, 걸리면 그때의 화면이 사진으로 남습니다.
 
 - `assets/`의 파일을 바꿨으면 `python3 tools/web/manifest.py`를 실행합니다. 받는 크기와 버전 표시가 갱신되어 방문자가 예전 파일을 보지 않습니다.
 - `src/`에 파일을 더하거나 뺐으면 `python3 tools/web/preload.py`를 실행합니다.

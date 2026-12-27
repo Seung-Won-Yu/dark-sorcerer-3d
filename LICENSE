@@ -1,0 +1,7 @@
+Copyright (c) 2026 Seung-Won-Yu. All rights reserved.
+
+This repository is public to look at and learn from, but it is not open source.
+What you may do without asking, and what needs permission first, is written in
+TERMS.md (Korean and English).
+
+lib/ contains Three.js, which is under the MIT License. See lib/LICENSE.

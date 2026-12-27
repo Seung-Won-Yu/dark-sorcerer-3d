@@ -18,9 +18,9 @@ git config user.email "181206300+Seung-Won-Yu@users.noreply.github.com"
 ## 고치는 순서
 
 1. 가지를 만들어 고친다.
-2. `node tools/check.mjs`와 `node tools/play.mjs`를 둘 다 통과시킨다. 뒤의 것은 진짜 Chrome으로 등장부터 싸움까지 해 보며 10초쯤 걸린다.
-3. 커밋하고 가지를 올린다. 제목은 `feat:` `fix:` `perf:` `docs:` `refactor:` `ci:` 뒤에 한국어로 쓴다. GitHub에서 같은 검사가 돈다. Mac 서버는 몇 분씩 순서를 기다리기도 한다.
-4. 통과하면 `main`에 합친다. `main`에 올라가면 페이지가 저절로 배포된다. 공개 주소에서 새 판이 뜨는지 확인한다.
+2. `node tools/check.mjs`와 `node tools/play.mjs`를 둘 다 통과시킨다. 뒤의 것은 진짜 Chrome으로 등장부터 싸움까지 해 보며 15초쯤 걸린다.
+3. 커밋하고 가지를 올린다. 제목은 `feat:` `fix:` `perf:` `docs:` `refactor:` `ci:` 뒤에 한국어로 쓴다. GitHub에서 같은 검사가 돈다. 문서만 고쳤으면 화면 검사는 건너뛴다. Mac 서버는 몇 분씩 순서를 기다리기도 한다.
+4. 가지에서 통과한 것을 본 뒤에 `main`에 합친다. `main`에 올라가면 검사 결과와 상관없이 페이지가 바로 배포된다. 공개 주소에서 새 판이 뜨는지 확인한다.
 
 코드 모양은 prettier `--print-width 130 --single-quote`에 맞춰져 있다(`src/manifest.js`는 빼고).
 
@@ -31,6 +31,8 @@ git config user.email "181206300+Seung-Won-Yu@users.noreply.github.com"
 | `src/`에 파일을 더하거나 뺌 | `python3 tools/web/preload.py` |
 | `assets/`의 파일 | `python3 tools/web/manifest.py`. 빠뜨리면 방문자가 예전 파일을 본다 |
 | 화면에 보이는 글 | `src/lang.js`의 영어 표 |
+| 단추 높이, 화면 가장자리 여백 | `src/style.css` 맨 위의 `--small --big --left --right --top --foot`. 단추 하나에만 따로 적지 않는다 |
+| 새 동작 | `tools/play.mjs`의 '동작' 검사. 화면 단추에 있는 것과 이름이 '피격'으로 시작하는 것은 저절로 들어간다 |
 | 등장 장면의 때(`src/show.js`) | `tools/web/step5_music.py`의 `EYES, CUT, FIRES, RISE, HOME`을 맞추고 등장 곡을 다시 만든다 |
 | 성의 창 모양 | `src/storm.js`의 `panes()` |
 | 걷기·뛰기 속도(1.035, 3.49 m/s) | 동작에서 잰 값이라 숫자만 바꾸면 발이 미끄러진다 |
@@ -92,7 +94,7 @@ for f in character shared web; do tar -xf tools/$f.tar -C tools && rm tools/$f.t
 4. `uvx --with numpy python tools/web/pack_hero.py 폴더 assets/hero.bin`, 이어서 `… assets/hero_s.bin 가볍게`
 5. `python3 tools/web/manifest.py`
 
-그림은 `textures.py`, 성은 `pack_scene.py`, 석상은 `step6_foe.*`, 소리는 `step4`·`step5`·`step7`·`step8`이 만든다. 쓰는 법은 파일 첫머리에 있다. `pack_scene.py`가 만드는 `throne.bin`에는 옛 석상이 붙박이로 서 있으므로, 이어서 `step6_foe.mjs`로 떼어 내야 지금 것과 같아진다.
+그림은 `textures.py`, 성은 `pack_scene.py`, 석상은 `step6_foe.*`, 소리는 `step2_sound.py`와 `step4`·`step5`·`step7`·`step8`이 만든다. 쓰는 법은 파일 첫머리에 있다. `pack_scene.py`가 만드는 `throne.bin`에는 옛 석상이 붙박이로 서 있으므로, 이어서 `step6_foe.mjs`로 떼어 내야 지금 것과 같아진다. 이때 입력은 옛 커밋의 파일이 아니라 방금 만든 `assets/throne.bin`이어야 한다. 옛 파일을 넣으면 새로 고친 성이 되돌아간다.
 
 ## 아직 못 한 것
 

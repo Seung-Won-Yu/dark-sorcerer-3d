@@ -17,4 +17,8 @@ for d, _, names in os.walk(root + "/assets"):
         found[os.path.relpath(p, root + "/assets")] = [len(b), hashlib.sha1(b).hexdigest()[:8]]
 lines = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v)}" for k, v in sorted(found.items()))
 open(root + "/src/manifest.js", "w").write("// tools/web/manifest.py가 만든다. [크기, 내용 지문]\nexport const files = {\n" + lines + ",\n};\n")
-print(len(found), "개", round(sum(v[0] for v in found.values()) / 1e6, 2), "MB, 처음에 받는 것", round(sum(v[0] for k, v in found.items() if "/hi/" not in k and "/music/" not in k) / 1e6, 2), "MB")
+size = lambda pick: round(sum(v[0] for k, v in found.items() if pick(k)) / 1e6, 2)
+later = lambda k: k.startswith(("sound/", "tex/hi/"))  # 화면이 뜬 뒤에 받는 것
+light = {k.replace("tex/s/", "tex/") for k in found if k.startswith("tex/s/")} | {"hero.bin"}  # 휴대폰은 작은 판으로 바꿔 받는 것
+print(len(found), "개", size(lambda k: True), "MB")
+print("화면이 뜰 때까지(코드 빼고) PC", size(lambda k: not later(k) and k != "hero_s.bin" and not k.startswith("tex/s/")), "MB, 휴대폰", size(lambda k: not later(k) and k not in light), "MB")

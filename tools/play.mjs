@@ -1,4 +1,4 @@
-// 페이지를 진짜 Chrome으로 열어 등장, 동작, 싸움, 네 화면, 되살리기, 휴대폰을 차례로 해 보는 검사.
+// 페이지를 진짜 Chrome으로 열어 등장, 동작, 싸움, 네 화면, 되살리기, 휴대폰, 받기 실패를 해 보는 검사.
 // 쓰는 법: node tools/play.mjs [검사 이름…]   이름이 없으면 모두 한다.
 // 시간은 손으로 돌려서(demo.tick) 컴퓨터가 느려도 결과가 같다. 걸리면 그때 화면을 SHOTS 폴더에 남긴다
 import { spawnSync } from 'node:child_process';
@@ -86,7 +86,8 @@ const TESTS = {
     await enter(b, site.url + '#play');
     const acts = await b.run('[...new Set([...document.querySelectorAll("[data-act]")].map((e) => e.dataset.act))]');
     must(acts.length >= 12, `단추가 ${acts.length}개뿐이다`);
-    for (const n of acts.filter((n) => n !== '왕좌' && n !== '턱괴기')) {
+    const hits = await b.run('Object.keys(demo.clips()).filter((n) => n.startsWith("피격"))');
+    for (const n of [...acts.filter((n) => !['왕좌', '턱괴기', '피격'].includes(n)), ...hits]) {
       const did = await b.run(
         `(() => { demo.attack(${JSON.stringify(n)}); const did = demo.S.att?.n || demo.S.fl; go(7); return !!did; })()`,
       );
@@ -103,6 +104,23 @@ const TESTS = {
       return [hero.position.distanceTo(from), S.v];
     })()`);
     must(far[0] > 4 && far[1] < 0.05, `뛰다가 멈추기: ${far[0].toFixed(1)} m, 남은 빠르기 ${far[1].toFixed(2)}`);
+    const other = await b.run(`(() => {
+      const { hero, S, input, attack } = demo, way = (keys, s) => {
+        const from = hero.position.clone();
+        for (const k of keys) input.keys.add(k);
+        go(s);
+        input.keys.clear();
+        return hero.position.distanceTo(from);
+      };
+      hero.position.set(0, 0, -11); go(1);
+      const back = way(['back'], 3); go(2);
+      attack('부양'); go(3);
+      const glide = way(['u', 'run'], 3), up = S.fl; go(2);
+      attack('부양'); go(4);
+      return [back, glide, up, S.fl];
+    })()`);
+    must(other[0] > 1, `뒷걸음: ${other[0].toFixed(1)} m밖에 가지 않는다`);
+    must(other[1] > 3 && other[2] && !other[3], `날기: ${JSON.stringify(other)}`);
     const seat = await b.run(`(() => {
       const { hero, S, attack } = demo;
       hero.position.set(0, 0, -23.2); go(1); attack('왕좌'); go(9);
@@ -179,6 +197,16 @@ const TESTS = {
         && [...e.childNodes].some((n) => n.nodeType === 3 && /[가-힣]/.test(n.data))).map((e) => e.textContent.trim()).filter((s) => s !== '한국어').slice(0, 3)`);
       must(!left.length, `${name}: 영어 화면에 한글이 남았다. ${left.join(' / ')}`);
     }
+    // 멈추거나 처음으로 돌아가면, 미리 틀어 둔 소리도 함께 멈춰야 한다
+    for (const [to, button] of [
+      ['motion', '#playpause'],
+      ['show', '#replay'],
+    ]) {
+      await b.click(`nav a[href="#${to}"]`);
+      await b.run('go(3); window.quiet = 0; (demo.S.att ??= { voice: [] }).voice = [{ stop: () => quiet++ }]; 1');
+      await b.click(button);
+      must(await b.run('quiet > 0'), `${button}: 눌러도 앞의 소리가 멈추지 않는다`);
+    }
   },
 
   async 되살리기(b, site) {
@@ -226,22 +254,107 @@ const TESTS = {
       must(!out.length, `${how}: 화면 밖에 있다. ${out.join(', ')}`);
     };
     await fits('세로');
+    // 글이 더 긴 영어로, 가장 좁은 휴대폰에서도
+    const size = (width, height) =>
+      b.send('Emulation.setDeviceMetricsOverride', {
+        width,
+        height,
+        deviceScaleFactor: 1,
+        mobile: true,
+        screenWidth: width,
+        screenHeight: height,
+      });
+    await b.click('#lang');
+    for (const w of [360, 320]) {
+      await size(w, 640);
+      await b.until(`innerWidth === ${w}`, '좁은 화면', 5e3);
+      for (const to of ['show', 'play']) {
+        await b.click(`nav a[href="#${to}"]`);
+        await b.run('go(3)');
+        await fits(`${w}칸 영어 ${to}`);
+      }
+    }
+    await b.click('#lang');
+    await size(390, 844);
+    await b.until('innerWidth === 390', '되돌리기', 5e3);
     await b.click('.act[data-act="베기"]');
     must(await b.run('demo.S.att?.n === "베기"'), '단추를 만져도 베지 않는다');
     await b.run('go(4)');
     await seen(b, '세로 화면');
-    await b.send('Emulation.setDeviceMetricsOverride', {
-      width: 844,
-      height: 390,
-      deviceScaleFactor: 1,
-      mobile: true,
-      screenWidth: 844,
-      screenHeight: 390,
-    });
+    await size(844, 390);
     await b.until('innerWidth === 844', '눕히기', 5e3);
     await b.run('go(1)');
     await fits('가로');
     await seen(b, '가로 화면');
+  },
+
+  /** 연결이 나쁠 때: 다시 받아서 열리거나, 이유와 다시 여는 단추가 보여야 한다 */
+  async 고장(b, site) {
+    const shown = (id) => `document.getElementById('${id}').checkVisibility({ visibilityProperty: true })`;
+    await b.send('Network.enable');
+    await b.send('Network.setCacheDisabled', { cacheDisabled: true });
+    // 큰 자료가 한 번 끊기고, 소리 목록은 아예 오지 않는다
+    site.faults.set('assets/hall.bin', { times: 1, half: true });
+    site.faults.set('assets/sound/index.json', {});
+    await b.open(site.url);
+    // 휠로는 들어가지지 않는다. 들어가지면 브라우저가 소리를 막은 채로 시작된다
+    await b.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 480, y: 100, deltaX: 0, deltaY: 240 });
+    await wait(300);
+    must(await b.run('document.body.hasAttribute("data-hold")'), '휠만 굴려도 소리 없이 시작된다');
+    await wait(3e3); // 소리 목록을 네 번 받아 보고 그만두기까지
+    site.faults.clear();
+    await b.run('dispatchEvent(new Event("online")); 1');
+    for (const end = Date.now() + 10e3; !site.seen.includes('assets/sound/slash1.m4a'); await wait(100))
+      must(Date.now() < end, '연결이 돌아와도 효과음을 받지 않는다');
+    // 첫 화면으로 들어온 사람에게도 멈췄다는 안내가 보인다. 자료를 받는 중에 미리 눌러 둔다
+    site.faults.set('assets/hall.bin', { times: 2 });
+    await b.send('Page.navigate', { url: site.url + '?early' });
+    await b.until('window.hasSound && !document.body.classList.contains("ready")', '받는 중', 15e3);
+    await b.click('#enter');
+    await b.until(
+      'document.body.classList.contains("ready") && !document.body.hasAttribute("data-hold")',
+      '미리 눌러 들어가기',
+      60e3,
+    );
+    const told = await b.run(`(async () => {
+      window.old = 1;
+      demo.renderer.getContext().getExtension('WEBGL_lose_context').loseContext();
+      await new Promise((r) => setTimeout(r, 200));
+      return ${shown('load')};
+    })()`);
+    must(told, '화면이 멈췄는데 안내가 보이지 않는다');
+    await b.until('!window.old && document.body.classList.contains("ready")', '멈춘 화면 되살리기', 60e3);
+    // 코드 파일 하나를 받지 못한다
+    site.faults.set('src/storm.js', {});
+    await b.run('sessionStorage.clear(); window.old = 1');
+    await b.send('Page.navigate', { url: site.url + '?again' });
+    await b.until(`!window.old && ${shown('msg')} && ${shown('again')}`, '코드를 못 받았을 때 이유와 다시 여는 단추', 15e3);
+    site.faults.clear();
+    await b.click('#again');
+    await b.until('document.body.classList.contains("ready")', '눌러서 다시 열기', 60e3);
+    must(!b.broken.length, `받지 못했을 때 코드가 멎는다: ${b.broken[0]}`);
+    b.errors.length = 0; // 일부러 낸 받기 오류
+  },
+
+  /** 그림과 소리를 빠짐없이 펼쳐 본다. 화면이 뜬 뒤에 받는 것은 깨져도 티가 나지 않는다 */
+  async 자료(b, site) {
+    await b.open(site.url + '#play');
+    const bad = await b.run(`(async () => {
+      const [{ files }, { TRACKS }] = await Promise.all(['manifest', 'music'].map((n) => import(new URL('src/' + n + '.js', document.baseURI)))),
+        ear = new OfflineAudioContext(2, 1, 48000),
+        bad = TRACKS.filter((n) => !files['sound/music/' + n + '.m4a']).map((n) => '없는 곡 ' + n);
+      for (const n of Object.keys(files)) {
+        try {
+          const r = await fetch('assets/' + n);
+          if (/\\.(avif|webp)$/.test(n)) (await createImageBitmap(await r.blob())).close();
+          else if (n.endsWith('.m4a')) await ear.decodeAudioData(await r.arrayBuffer());
+        } catch {
+          bad.push(n);
+        }
+      }
+      return bad;
+    })()`);
+    must(!bad.length, `펼쳐지지 않는다: ${bad.join(', ')}`);
   },
 };
 const WINDOW = { 휴대폰: { width: 390, height: 844, phone: true } };
@@ -262,8 +375,16 @@ async function test(name) {
   } catch (e) {
     console.log(`실패 ${name}: ${e.message}`);
     mkdirSync(SHOTS, { recursive: true });
-    const file = join(SHOTS, `${name}.jpg`);
-    await Promise.race([b?.shot(file).then(() => console.log(`  그때 화면: ${file}`)), wait(5e3)]).catch(() => {});
+    const file = join(SHOTS, `${name}.jpg`),
+      shoot = () => Promise.race([b.shot(file), wait(5e3).then(() => Promise.reject(new Error('5초 안에 찍히지 않았다')))]);
+    // 새로고침하는 사이면 찍히지 않으므로 조금 뒤에 한 번 더 찍는다
+    if (b)
+      await shoot()
+        .catch(() => wait(1e3).then(shoot))
+        .then(
+          () => console.log(`  그때 화면: ${file}`),
+          (e) => console.log(`  화면을 찍지 못했다: ${e.message}`),
+        );
     return false;
   } finally {
     clearTimeout(timer);

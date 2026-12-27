@@ -197,6 +197,7 @@ def record(path):
 
 if __name__ == "__main__":
     out, only, mine = (sys.argv[1:] + [None, None])[:3]
+    assert not only or only in LINES, f"'{only}'은 없는 대사입니다. 있는 것: {', '.join(LINES)}"
     index = json.load(open(out + "/index.json"))
     for name, line in LINES.items():
         if only and name != only:

@@ -1,10 +1,10 @@
 // 컴퓨터에 깔린 Chrome을 따로 띄워 페이지를 열고 누르고 재는 도구. 설치할 것은 없다(Node 20 이상).
 // play.mjs가 쓴다. 쓰던 Chrome과는 다른 임시 프로필로 떠서 서로 건드리지 않는다
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { dirname, extname, join, normalize } from 'node:path';
+import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -19,18 +19,36 @@ const TYPE = {
 };
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** 저장소를 그대로 보여 주는 작은 서버. seen에는 받아 간 파일이 차례로 쌓인다 */
+const BASE = '/dark-sorcerer-3d/'; // 공개 주소처럼 한 칸 아래에 둔다. '/assets/…'라고 잘못 적은 것이 여기서 걸린다
+/**
+ * 저장소를 공개 주소와 같은 모양으로 보여 주는 작은 서버. seen에는 받아 간 파일이 차례로 쌓인다.
+ * faults에 적은 파일은 주지 않는다. { times: 1, half: true }면 한 번만, 반을 보내다가 끊는다
+ */
 export async function serve(dir = root) {
   const seen = [],
+    faults = new Map(),
+    // 대소문자까지 같은 파일만 준다. Mac은 가리지 않고 열어 주어서, 올린 뒤에야 깨진 것을 알게 된다
+    kept = new Set(
+      execFileSync('git', ['ls-files', '-coz', '--exclude-standard'], { cwd: dir, encoding: 'utf8' }).split('\0').filter(Boolean),
+    ),
     server = createServer((q, r) => {
-      const p = normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)).replace(/^\/+$/, '/index.html'),
-        file = join(dir, p);
-      if (!file.startsWith(normalize(dir)) || !existsSync(file)) return void r.writeHead(404).end();
-      seen.push(p.slice(1));
-      r.writeHead(200, { 'content-type': TYPE[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
+      const at = decodeURIComponent(new URL(q.url, 'http://x').pathname),
+        p = at === BASE ? 'index.html' : at.startsWith(BASE) ? at.slice(BASE.length) : '',
+        file = join(dir, p),
+        fault = faults.get(p);
+      if (!kept.has(p) || !existsSync(file)) return void r.writeHead(404).end();
+      const type = { 'content-type': TYPE[extname(file)] ?? 'application/octet-stream' },
+        body = readFileSync(file);
+      if (fault && (fault.times === undefined || fault.times-- > 0)) {
+        if (!fault.half) return void r.destroy();
+        r.writeHead(200, { ...type, 'content-length': body.length });
+        return void r.write(body.subarray(0, body.length >> 1), () => r.destroy());
+      }
+      seen.push(p);
+      r.writeHead(200, type).end(body);
     });
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
-  return { url: `http://127.0.0.1:${server.address().port}/`, seen, close: () => server.close() };
+  return { url: `http://127.0.0.1:${server.address().port}${BASE}`, seen, faults, close: () => server.close() };
 }
 
 const CHROME = [
@@ -70,7 +88,8 @@ export async function launch({
     };
   try {
     const mark = join(home, 'DevToolsActivePort');
-    for (let i = 0; i < 120 && !existsSync(mark); i++) await wait(100);
+    for (let i = 0; i < 300 && !existsSync(mark); i++) await wait(100);
+    if (!existsSync(mark)) throw new Error('Chrome이 30초 안에 뜨지 않았다');
     const port = readFileSync(mark, 'utf8').split('\n')[0],
       tab = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'),
       ws = new WebSocket(tab.webSocketDebuggerUrl),
@@ -117,7 +136,12 @@ export async function launch({
     };
     const open = async (url) => {
       await send('Page.navigate', { url });
-      await until('document.body?.classList.contains("ready")', '화면 열기');
+      const id = (n) => `document.getElementById('${n}')`,
+        end = await until(
+          `document.body?.classList.contains('ready') ? 'ready' : ${id('again')}?.hidden === false && ${id('msg')}.textContent`,
+          '화면 열기',
+        );
+      if (end !== 'ready') throw new Error(`화면 열기: ${end}`);
     };
     const click = async (selector) => {
       const [x, y] = await run(
@@ -146,7 +170,7 @@ export async function launch({
     // 서버로 쓰는 컴퓨터는 움직임 줄이기가 켜져 있기도 하다
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
     if (phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-    return { send, run, until, open, click, shot, errors, close };
+    return { send, run, until, open, click, shot, errors, broken, close };
   } catch (e) {
     await close();
     throw e;

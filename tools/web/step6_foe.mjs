@@ -1,6 +1,7 @@
 // 석상 만들기 1/2: 공개된 자료에서 돌로 깎을 모양과, 왕좌 칸에 붙박이로 서 있던 옛 석상을 꺼낸다.
 // 옛 석상은 구운 빛을 옮겨 오는 데 쓰고, 왕좌 칸에서는 떼어 낸다. 이어서 step6_foe.py를 돌린다.
 //   git show 7dbbcd8:assets/throne.bin > 임시폴더/throne_old.bin
+//   (pack_scene.py로 왕좌 칸을 새로 만들었으면 위 줄 대신: cp assets/throne.bin 임시폴더/throne_old.bin)
 //   node tools/web/step6_foe.mjs 임시폴더
 import { register } from 'node:module';
 import { gunzipSync, gzipSync } from 'node:zlib';

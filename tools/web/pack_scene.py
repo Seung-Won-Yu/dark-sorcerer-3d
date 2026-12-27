@@ -1,9 +1,13 @@
 """성·왕좌 모델과 반사용 배경, 소리를 웹용으로 압축해 assets/에 넣는다.
 
 uvx --with numpy --with pillow python tools/web/pack_scene.py 원본폴더 assets
+
+소리를 step2_sound.py로 다시 만들었으면 먼저 m4a로 바꿔 원본폴더에 둔다:
+  for f in 임시폴더/*.wav; do afconvert -f m4af -d aac -b 96000 "$f" "원본폴더/s_$(basename "$f" .wav).m4a"; done
 """
 import gzip
 import json
+import os
 import shutil
 import struct
 import sys
@@ -13,6 +17,9 @@ import numpy as np
 src, out = sys.argv[1], sys.argv[2]
 SIZE = {5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4}
 COMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+SOUND = {"치켜들기": "raise", "내려찍기": "slam", "손뻗기": "gather", "겨누기": "bolt", "베기1": "slash1", "베기2": "slash2", "피격": "hit", "앉음": "sit", "짚음": "plant", "발1": "step1", "발2": "step2", "발3": "step3", "발4": "step4", "천": "cloth", "바탕": "ambience"}
+missing = [p for p in ["hall.glb", "throne.glb", "env.hdr", "sound.json"] + [f"s_{n}.m4a" for n in SOUND] if not os.path.exists(f"{src}/{p}")]
+assert not missing, f"{src}에 없는 것: {', '.join(missing)}"  # 반만 덮어쓴 채로 멈추지 않게 먼저 본다
 
 
 def save(name, data):
@@ -77,9 +84,9 @@ z = np.where(d < 0, -2 * d - 1, 2 * d).transpose(2, 0, 1).ravel()
 save("env.bin", struct.pack("<IIf", lin.shape[1], lin.shape[0], top) + (z & 255).astype(np.uint8).tobytes() + (z >> 8).astype(np.uint8).tobytes())
 back = (np.exp2(q / 1023 * np.log2(1 + top * 256)) - 1) / 256
 print("반사 배경 오차 %", round(float(np.abs(back - lin).sum() / lin.sum()) * 100, 2), "가장 밝은 값", round(top, 1))
-SOUND = {"치켜들기": "raise", "내려찍기": "slam", "손뻗기": "gather", "겨누기": "bolt", "베기1": "slash1", "베기2": "slash2", "피격": "hit", "앉음": "sit", "짚음": "plant", "발1": "step1", "발2": "step2", "발3": "step3", "발4": "step4", "천": "cloth", "바탕": "ambience"}
 pre = json.load(open(src + "/sound.json"))
 for n, f in SOUND.items():
     shutil.copy(f"{src}/s_{n}.m4a", f"{out}/sound/{f}.m4a")
-index = {n: [f, pre.get(n, 0)] for n, f in SOUND.items()} | {"천둥": ["thunder1", 0], "먼천둥": ["thunder2", 0]}  # 천둥은 step4_thunder.py로 따로 만든다
+index = json.load(open(out + "/sound/index.json"))  # 천둥·돌 소리·목소리는 다른 스크립트가 적어 둔 그대로 둔다
+index |= {n: [f, pre.get(n, 0)] for n, f in SOUND.items()}
 json.dump(index, open(out + "/sound/index.json", "w"), ensure_ascii=False, indent=1)

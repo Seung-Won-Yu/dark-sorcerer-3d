@@ -4,8 +4,9 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, normalize } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'),
   read = (p) => readFileSync(join(root, p), 'utf8'),
@@ -46,6 +47,26 @@ check('코드 문법과 파일끼리 주고받는 이름', () => {
   });
 });
 
+check('제작 도구 문법', () => {
+  // Blender 없이 돌릴 수 없는 것이 많아 문법만 본다
+  const made = list('tools');
+  execFileSync(
+    'python3',
+    [
+      '-c',
+      'import ast, sys\nfor p in sys.argv[1:]: ast.parse(open(p, encoding="utf-8").read(), p)',
+      ...made.filter((p) => p.endsWith('.py')),
+    ],
+    { cwd: root, stdio: 'pipe' },
+  );
+  const parse = `import vm from 'node:vm'; import { readFileSync } from 'node:fs';
+    for (const p of ${JSON.stringify(made.filter((p) => p.endsWith('.mjs')))}) new vm.SourceTextModule(readFileSync(p, 'utf8'), { identifier: p });`;
+  execFileSync(process.execPath, ['--experimental-vm-modules', '--no-warnings', '--input-type=module', '-e', parse], {
+    cwd: root,
+    stdio: 'pipe',
+  });
+});
+
 check('미리 받을 코드 목록', () => execFileSync('python3', ['tools/web/preload.py', '--check'], { cwd: root, stdio: 'pipe' }));
 
 check('자료 목록', (no) => {
@@ -58,6 +79,26 @@ check('자료 목록', (no) => {
     );
   for (const k of new Set([...Object.keys(kept), ...Object.keys(now)]))
     if (String(kept[k]) !== String(now[k])) no(`${k}가 다르다. python3 tools/web/manifest.py 를 돌린다`);
+});
+
+check('소리 목록', (no) => {
+  // 없는 소리는 오류 없이 조용히 넘어가므로 여기서 맞춰 본다
+  const index = JSON.parse(read('assets/sound/index.json')),
+    left = new Set(list('assets/sound').filter((p) => dirname(p) === 'assets/sound' && p.endsWith('.m4a')));
+  for (const [n, [f]] of Object.entries(index)) if (!left.delete(`assets/sound/${f}.m4a`)) no(`${n}이 가리키는 ${f}.m4a가 없다`);
+  for (const p of left) no(`${basename(p)}가 index.json에 없어 나지 않는다`);
+  for (const p of src)
+    for (const [, n] of code[p].matchAll(/(?:sound(?:\(\))?\??\.play|\bsay|\.sound|\beffect)\('([가-힣]+\d?)'(?=[,)])/g))
+      if (!(n in index)) no(`${p}에서 트는 '${n}'이 index.json에 없다`);
+});
+
+check('PC용과 휴대폰용 캐릭터', (no) => {
+  const [big, small] = ['hero.bin', 'hero_s.bin'].map((f) => {
+    const b = gunzipSync(readFileSync(join(root, 'assets', f))),
+      { clips, bones } = JSON.parse(b.subarray(4, 4 + b.readUInt32LE(0)));
+    return { 동작: Object.entries(clips).map(([n, c]) => `${n} ${c.frames}장`), 뼈: bones.map((x) => x.name) };
+  });
+  for (const k of Object.keys(big)) if (String(big[k]) !== String(small[k])) no(`${k}이 서로 다르다. 둘 다 다시 만든다`);
 });
 
 check('영어 표', (no) => {
@@ -78,7 +119,8 @@ check('영어 표', (no) => {
   for (const [, en, ko] of page.matchAll(/data-en="([^"]*)"[^>]*>([^<]*)</g))
     if (EN[clean(ko)] !== clean(en)) no(`index.html의 data-en "${en}"이 표와 다르다`);
   for (const p of src) {
-    for (const [, inside] of code[p].matchAll(/\bt\(([^()]*'[^()]*)\)/g)) for (const [, s] of inside.matchAll(/'([^'\n]*)'/g)) need(s, p);
+    for (const [, inside] of code[p].matchAll(/\bt\(([^()]*'[^()]*)\)/g))
+      for (const [, s] of inside.matchAll(/'([^'\n]*)'/g)) need(s, p);
     // 낱말 하나는 동작 이름일 수 있어 넘기고, 띄어쓰기가 있는 글만 본다. either(…)는 두 말을 함께 적으므로 뺀다
     const text = code[p].replace(/\/\*[\s\S]*?\*\/|(?<![:'"`\w])\/\/.*$/gm, '').replace(/either\((?:'[^']*'|`[^`]*`)/g, '');
     if (p !== 'src/lang.js') for (const [, s] of text.matchAll(/'([^'\n]*[가-힣] [^'\n]*)'/g)) need(s, p);
@@ -91,6 +133,8 @@ check('소개 문서의 연결', (no) => {
       const to = (a ?? b).split('#')[0];
       if (to && !/^[a-z]+:/i.test(to) && !existsSync(join(root, decodeURIComponent(to)))) no(`${p}에서 가리키는 ${to}가 없다`);
     }
+  for (const [, to] of page.matchAll(/content="https:\/\/[^"/]+\/dark-sorcerer-3d\/([^"]+)"/g))
+    if (!existsSync(join(root, to))) no(`index.html의 공유 그림 ${to}가 없다`);
 });
 
 if (bad.length) {

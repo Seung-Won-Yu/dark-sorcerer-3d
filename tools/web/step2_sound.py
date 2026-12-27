@@ -1,5 +1,6 @@
 """영상의 소리 합성 코드를 그대로 써서 동작마다 따로 떨어진 소리를 만든다.
-blender -b --python step2_sound.py -- 임시폴더   → 이름.wav, sound.json(미리 울리기 시작하는 초)"""
+blender -b --python step2_sound.py -- 임시폴더   → 이름.wav, sound.json(미리 울리기 시작하는 초)
+이어서 pack_scene.py 첫머리의 명령으로 m4a로 바꾼다."""
 import os, sys, json, wave
 W = os.path.dirname(os.path.abspath(__file__)); out = sys.argv[sys.argv.index("--")+1]; os.makedirs(out, exist_ok=True); src = open(os.path.join(W, "../character/sound.py")).read(); json.dump({"frames": 180, "ev": {}, "steps": [], "cloth": []}, open(out+"/_.json", "w")); sys.argv = ["x", "--", out+"/_.json", out+"/_.wav"]
 exec(src[:src.index("# 바탕:")]); exec(src[src.index("def boom("):src.index("E = J[")]); ev = src[src.index("# 치켜들기: 힘이"):src.index("# 성당 울림")]; mix = src[src.index("n = int(3.0*SR)"):src.index("m = 1 <<")]; irs = None; blocks = {}

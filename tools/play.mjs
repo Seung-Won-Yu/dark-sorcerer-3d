@@ -200,8 +200,10 @@ const TESTS = {
     // 느린 기기에서 받아 둔 코드로 다시 열 때 순서가 꼬이지 않는가
     await b.send('Emulation.setCPUThrottlingRate', { rate: 6 });
     for (let i = 0; i < 6; i++) {
+      await b.run('window.old = 1');
       await b.send('Page.reload');
-      await wait(900);
+      // 시간으로 기다리지 않는다. 앞의 것이 시작되기 전에 또 시키면 브라우저가 거절한다
+      await b.until('!window.old && document.readyState === "complete"', '새로고침하면 열리지 않는다', 60e3);
       must(!b.errors.length, `새로고침하면 열리지 않는다: ${b.errors[0]}`);
     }
   },

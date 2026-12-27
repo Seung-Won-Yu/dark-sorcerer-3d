@@ -82,9 +82,9 @@ export async function launch({
     ws.onmessage = ({ data }) => {
       const m = JSON.parse(data);
       if (m.id) {
-        const [ok, no] = asked.get(m.id);
+        const [ok, no, method] = asked.get(m.id);
         asked.delete(m.id);
-        if (m.error) no(new Error(m.error.message));
+        if (m.error) no(new Error(`${method}: ${m.error.message}`));
         else ok(m.result);
       } else if (m.method === 'Runtime.exceptionThrown') {
         const e = m.params.exceptionDetails;
@@ -97,7 +97,7 @@ export async function launch({
     };
     const send = (method, params = {}) =>
       new Promise((ok, no) => {
-        asked.set(++id, [ok, no]);
+        asked.set(++id, [ok, no, method]);
         ws.send(JSON.stringify({ id, method, params }));
       });
     /** 페이지 안에서 식 하나를 셈해 값을 받는다 */

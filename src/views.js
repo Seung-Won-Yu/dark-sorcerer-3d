@@ -617,9 +617,8 @@ export function setupViews(app) {
     app.put(motion.step({ W: { 서있기: [1, P.t % app.dur('서있기'), 1] } }, 'model', dt, 0.5));
     hero.position.set(0, 0, 0);
     hero.rotation.set(0, 0, 0);
-    app.capeU.uSway.value.set(0, 0, 0, 0);
-    app.capeU.uWind.value.set(S.t, 0.0035);
     hero.updateMatrixWorld(true);
+    app.cape.step(dt);
     if (rigView.visible) poseRig();
     if (P.spin && !ptr.size && !cam.free) cam.dy += dt * 0.28;
     cam.free = Math.max(0, cam.free - dt);

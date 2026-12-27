@@ -177,10 +177,10 @@ const S = {
   step: 0,
   y: [0, 0],
   yv: [0, 0],
-  sway: { a: 0, av: 0, b: 0, bv: 0, c: 0, cv: 0 },
   t: 0,
 };
 let grip = null,
+  cape = null,
   mist,
   motion,
   shapes = [],
@@ -196,8 +196,7 @@ let grip = null,
   duel = null,
   ready = false;
 const mouth = new THREE.Matrix4();
-const capeU = { uSway: { value: new THREE.Vector4() }, uWind: { value: new THREE.Vector2() } },
-  q1 = new THREE.Quaternion(),
+const q1 = new THREE.Quaternion(),
   v1 = V3(),
   v2 = V3(),
   v3 = V3(),
@@ -1189,25 +1188,11 @@ function finish(dt, { want, busy, bk, still, Q, diff, wm, bw, us, g, aw, tw, sw_
     bones[b].quaternion
       .multiply(q1.setFromAxisAngle(v2.set(0, 1, 0), S.look * k * loose))
       .multiply(q1.setFromAxisAngle(AX.x, S.nod * k * loose));
-  // 망토: 방향을 틀거나 멈추면 늦게 따라온다
-  const sw = S.sway,
-    spr = (x, v, to, k, c) => {
-      sw[v] += (-k * (sw[x] - to) - c * sw[v]) * dt;
-      sw[x] += sw[v] * dt;
-    };
-  spr('a', 'av', clamp(-S.turn * 0.13, -0.42, 0.42), 42, 6.4);
-  spr('b', 'bv', clamp(S.acc * 0.028, -0.05, 0.16), 38, 6);
-  spr('c', 'cv', clamp(-S.turn * S.v * 0.02, -0.12, 0.12), 34, 6);
-  const fr = 1 - sw_;
-  capeU.uSway.value.set(sw.a * fr, sw.b * fr, sw.c * fr, 0);
-  capeU.uWind.value.set(
-    S.t,
-    fr * (0.0055 + 0.0035 * Math.sin(S.t * 0.6) * Math.sin(S.t * 0.23) + (0.01 * S.v) / RUN.v + 0.004 * Math.abs(S.turn)),
-  );
   const wide = (1 - wm) * (1 - bw) * (1 - tw) * (1 - sw_) * (1 - S.flW);
   hero.position.y -= 0.013 * wide;
   hero.updateMatrixWorld(true);
   legs(S, hero, bones, dt, (1 - sw_) * (1 - S.flW), 0.055 * wide);
+  cape.step(dt, { calm: lessMotion.matches ? 0 : 1, magic: S.mg, fade: 1 - sw_ });
   oldTip.copy(tip);
   tip.copy(tipL).applyMatrix4(bones['HandR'].matrixWorld);
   mid.copy(midL).applyMatrix4(bones['HandR'].matrixWorld);
@@ -1365,7 +1350,7 @@ function thud(i, power) {
   const p = bones[i ? 'FootR' : 'FootL'].getWorldPosition(v2);
   dust.step1(p, Math.max(zone(p.x, p.z), 0), power);
   cam.bobV -= 0.055 * power;
-  S.sway.bv += 0.05 * power;
+  cape?.jolt(0.05 * power);
 }
 const dur = (n) => motion.dur(n);
 let butt = () => tip;
@@ -1423,9 +1408,9 @@ async function load() {
     skinU.uTx.value,
     braziers.map((b) => b.position),
   );
-  const body = buildBody(H, tx, capeU),
+  const body = buildBody(H, tx),
     { skeleton, sk } = body;
-  ({ bones, shapes, grip, tipL, midL } = body);
+  ({ bones, shapes, grip, cape, tipL, midL } = body);
   glow.eye = body.eye;
   glow.ember = body.ember;
   glowMesh = body.emberMesh;
@@ -1556,7 +1541,7 @@ async function load() {
     busy: () => views.show.G.phase !== 'stop',
   });
   views = setupViews({
-    ...{ S, cam, view, ptr, input, hero, bones, motion, clips, scene, camera, renderer, rig, sk, capeU, lessMotion },
+    ...{ S, cam, view, ptr, input, hero, bones, motion, clips, scene, camera, renderer, rig, sk, cape, lessMotion },
     ...{
       begin,
       dur,
@@ -1633,7 +1618,10 @@ guard(
   (soon) => {
     $('msg').textContent = soon
       ? either('화면이 멈춰 다시 여는 중입니다', 'The screen stopped. Reopening it')
-      : either('화면이 또 멈췄습니다. 다른 앱을 닫고 다시 열어 주세요', 'The screen stopped again. Close other apps, then reload');
+      : either(
+          '화면이 또 멈췄습니다. 다른 앱을 닫고 다시 열어 주세요',
+          'The screen stopped again. Close other apps, then reload',
+        );
     $('again').hidden = soon;
     document.body.dataset.lost = '';
     sound.sleep(true);
@@ -1691,7 +1679,9 @@ window.demo = {
   thunder,
   hush,
   stage,
-  capeU,
+  get cape() {
+    return cape;
+  },
   ratio: screen.pixels,
   setRatio: screen.setPixels,
 };

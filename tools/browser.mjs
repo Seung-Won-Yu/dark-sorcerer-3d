@@ -68,7 +68,8 @@ export async function launch({ width = 1280, height = 720, scale = 1, phone = fa
       tab = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'),
       ws = new WebSocket(tab.webSocketDebuggerUrl),
       asked = new Map(),
-      errors = [];
+      errors = [], // 화면에 찍힌 경고까지 모두
+      broken = []; // 코드가 멎은 것만
     let id = 0;
     await new Promise((ok, no) => Object.assign(ws, { onopen: ok, onerror: no }));
     ws.onmessage = ({ data }) => {
@@ -80,7 +81,8 @@ export async function launch({ width = 1280, height = 720, scale = 1, phone = fa
         else ok(m.result);
       } else if (m.method === 'Runtime.exceptionThrown') {
         const e = m.params.exceptionDetails;
-        errors.push(e.exception?.description ?? e.text);
+        broken.push(e.exception?.description ?? e.text);
+        errors.push(broken.at(-1));
       } else if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning', 'assert'].includes(m.params.type))
         errors.push(m.params.args.map((a) => a.value ?? a.description).join(' '));
       else if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error')
@@ -102,6 +104,7 @@ export async function launch({ width = 1280, height = 720, scale = 1, phone = fa
       for (const end = Date.now() + ms; Date.now() < end; await wait(100)) {
         const v = await run(expression).catch(() => null); // 페이지가 바뀌는 사이에는 답이 없다
         if (v) return v;
+        if (broken.length) throw new Error(`${what}: ${broken[0]}`); // 코드가 멎었으면 더 기다리지 않는다
       }
       throw new Error(`${what}: ${ms / 1e3}초를 기다려도 되지 않았다. ${errors.slice(-2).join(' / ')}`);
     };
@@ -125,7 +128,14 @@ export async function launch({ width = 1280, height = 720, scale = 1, phone = fa
       writeFileSync(file, Buffer.from(r.data, 'base64'));
     };
     for (const d of ['Runtime', 'Log', 'Page']) await send(d + '.enable');
-    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: phone, screenWidth: width, screenHeight: height });
+    await send('Emulation.setDeviceMetricsOverride', {
+      width,
+      height,
+      deviceScaleFactor: scale,
+      mobile: phone,
+      screenWidth: width,
+      screenHeight: height,
+    });
     if (phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     return { send, run, until, open, click, shot, errors, close };
   } catch (e) {

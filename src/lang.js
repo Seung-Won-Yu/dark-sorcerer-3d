@@ -22,6 +22,8 @@ const EN = {
   '성문을 여는 중': 'Opening the gates',
   '불러오는 중…': 'Loading…',
   '다시 불러오기': 'Reload',
+  '화면이 멈춰 다시 여는 중입니다': 'The screen stopped. Reopening it',
+  '화면이 또 멈췄습니다. 다른 앱을 닫고 다시 열어 주세요': 'The screen stopped again. Close other apps, then reload',
   // 전시
   전시: 'Exhibition',
   건너뛰기: 'Skip',

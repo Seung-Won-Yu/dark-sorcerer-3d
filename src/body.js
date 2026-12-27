@@ -3,12 +3,13 @@ import * as THREE from 'three';
 import { renderer, hero, blends } from './screen.js';
 import { V3 } from './base.js';
 import { Cloth } from './cloth.js';
+import { Cape, capeU } from './cape.js';
 import { dress, eyes, partU } from './skin.js';
 import { patchSkeleton } from './skeleton.js';
 
 const p1 = V3();
-/** H: 풀어 낸 캐릭터 자료, tx: 갑옷과 천의 그림 아홉 장, capeU: 망토를 흔드는 값 */
-export function buildBody(H, tx, capeU) {
+/** H: 풀어 낸 캐릭터 자료, tx: 갑옷과 천의 그림 아홉 장 */
+export function buildBody(H, tx) {
   // 인물 재질
   const mats = {};
   ['A', 'B', 'C'].forEach((k, i) => {
@@ -75,7 +76,7 @@ export function buildBody(H, tx, capeU) {
   from['자락'] = from['치마']; // 치마와 자락은 같은 세기로 움직인다
   const shapes = [],
     caster = [];
-  let emb, grip;
+  let emb, grip, cape;
   for (const { name, parts, cloth, targets } of H.meshes) {
     const weights = targets && (cloth ? new Float32Array(targets) : null);
     for (const { mat, geometry } of parts) {
@@ -91,6 +92,7 @@ export function buildBody(H, tx, capeU) {
       }
       if (mat === '불씨') emb = o;
       if (cloth) clothOn(o, sway[name], cloth, weights);
+      if (name === '망토') cape = new Cape(hero, skeleton, geometry, cloth, weights);
       if (targets) shapes.push([cloth ? weights : o.morphTargetInfluences, from[name]]);
       if (name === '장갑') grip = { w: o.morphTargetInfluences };
       o.castShadow = mat !== '불씨' && mat !== '눈';
@@ -128,7 +130,7 @@ export function buildBody(H, tx, capeU) {
       }
     }
   return {
-    ...{ bones, skeleton, sk, shapes, caster, grip },
+    ...{ bones, skeleton, sk, shapes, caster, grip, cape },
     ...{ eye: mats['눈'], ember: mats['불씨'], emberMesh: emb },
     // 오른손 뼈에서 본 지팡이의 끝, 궤적이 시작하는 자리, 바닥을 짚는 끝
     ...{ tipL, midL: tipL.clone().lerp(far, 0.26), endL: far },

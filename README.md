@@ -248,7 +248,7 @@ node tools/play.mjs
 uvx --with numpy python tools/web/step8_voice.py assets/sound 등장말 녹음.wav
 ```
 
-`tools/`의 스크립트는 제작 과정을 남긴 기록입니다. 원본 Blender 파일은 저장소에 없어서 그대로 실행되지는 않습니다.
+고치는 순서와 놓치기 쉬운 점은 [CLAUDE.md](CLAUDE.md)에 정리해 두었습니다. `tools/`의 Blender 스크립트는 원본 파일이 있어야 돌고, 원본은 저장소에 없습니다.
 
 </details>
 

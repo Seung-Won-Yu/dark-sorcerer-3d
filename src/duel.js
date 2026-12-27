@@ -276,7 +276,15 @@ export class Duel {
       const both = this.in.length > 1;
       this.in = [];
       this.hp = 100;
-      if (this.fled) this.say(either(`${who}이 뒤쫓기를 멈추고 무너졌습니다`, `${t(who)} gave up the chase and crumbled`), 7);
+      if (soft) this.say(either(`${who}이 뒤쫓기를 멈추고 무너졌습니다`, `${t(who)} gave up the chase and crumbled`), 7);
+      else if (this.fled)
+        this.say(
+          either(
+            `${who}을 무너뜨렸습니다. 다른 하나는 뒤쫓기를 멈추고 먼저 무너졌습니다`,
+            `${t(who)} destroyed. The other one gave up the chase first`,
+          ),
+          7,
+        );
       else if (both) this.win(s);
       else {
         this.level = 2;

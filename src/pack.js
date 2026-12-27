@@ -1,8 +1,6 @@
 // 웹 전용으로 압축한 캐릭터(assets/hero.bin, 휴대폰은 hero_s.bin)를 푼다. 적는 쪽은 tools/web/pack_hero.py
 import * as THREE from 'three';
 
-export const gunzip = (stream) => new Response(stream.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-
 /** 바이트 자리끼리 모아 둔 정수들을 순서대로 읽는다 */
 class Reader {
   constructor(buf) {

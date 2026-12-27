@@ -20,10 +20,10 @@ export class Sound {
     this.pre = pre;
     this.buf = {};
     this.on = true;
-    this.live = new Set();
     const C = window.AudioContext || window.webkitAudioContext;
     if (!C) return;
-    this.ctx = window.early?.ctx ?? new C(); // 첫 화면에서 미리 눌렀으면 그때 만든 것
+    this.ctx = window.early?.ctx || new C(); // 첫 화면에서 미리 눌렀으면 그때 만든 것
+    window.hasSound = true; // 이제부터 첫 화면(index.html)은 따로 만들지 않는다
     this.out = this.ctx.createGain();
     this.out.gain.value = 0.9;
     this.out.connect(soften(this.ctx));
@@ -54,7 +54,7 @@ export class Sound {
     else if (this.woke) this.ctx?.resume();
   }
   /** name이 delay초 뒤에 '맞도록' 튼다 */
-  play(name, { delay = 0, gain = 1, rate = 1, keep = true } = {}) {
+  play(name, { delay = 0, gain = 1, rate = 1 } = {}) {
     const c = this.ctx,
       b = this.buf[name];
     if (!c || !b || c.state !== 'running') return null;

@@ -5,7 +5,6 @@ import { t as say } from './lang.js';
 
 const $ = (id) => document.getElementById(id),
   { clamp, damp, lerp, smoothstep, smootherstep } = THREE.MathUtils,
-  TURN = 2 * Math.PI,
   wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)),
   FULL = { room: 1, win: 1, body: 1, eye: 1, turn: 0, key: 1, moon: 1, fire: 1, guard: 1 },
   DARK = { room: 0, win: 0, body: 0 },
@@ -135,7 +134,9 @@ export function setupShow(app) {
       b.setAttribute('aria-current', i === G.i ? 'step' : 'false');
       b.classList.toggle('past', i < G.i);
     });
-    $('next').hidden = G.i === STOPS.length - 1;
+    const end = G.i === STOPS.length - 1;
+    if (end && document.activeElement === $('next')) buttons[G.i].focus(); // 단추가 사라져도 키보드로 있던 자리를 잃지 않게
+    $('next').hidden = end;
     const tag = $('tag');
     clearTimeout(later);
     tag.classList.add('away');
@@ -423,7 +424,7 @@ export function setupShow(app) {
   c.addEventListener(
     'wheel',
     (e) => {
-      if (view.name !== 'show') return;
+      if (view.name !== 'show' || G.hold) return; // 휠로 들어오면 브라우저가 소리를 막는다
       const t = performance.now(),
         d = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
       if (t - rolled > 180) {
@@ -444,6 +445,7 @@ export function setupShow(app) {
   $('next').addEventListener('click', () => step(1));
   $('replay').addEventListener('click', () => {
     app.dispel();
+    app.silence();
     Object.assign(S, { att: null, attW: 0 });
     intro();
   });

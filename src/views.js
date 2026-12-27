@@ -142,7 +142,7 @@ export function setupViews(app) {
   }
   /** 처음부터 다시: 소리와 효과가 나올 준비를 한다 */
   function start() {
-    S.att?.voice.forEach((v) => v?.stop());
+    app.silence();
     S.att = app.begin(M.n, M.t, M.speed === 1 && M.play);
     S.head = 0;
     M.base = hero.position.clone();
@@ -293,6 +293,7 @@ export function setupViews(app) {
   }
   const toggle = () => {
     M.play = !M.play;
+    if (!M.play) app.silence();
     if (M.play && !clips[M.n].loop && M.t >= app.dur(M.n) - 0.02) {
       M.t = 0;
       start();
@@ -304,6 +305,7 @@ export function setupViews(app) {
     if (M.n in app.SPEED) hero.position.z += app.SPEED[M.n] * (t - M.t);
     M.t = clamp(t, 0, D);
     M.rest = 0;
+    app.silence();
     S.att = app.begin(M.n, M.t, false);
     motion.cut();
   };
@@ -319,6 +321,7 @@ export function setupViews(app) {
   document.querySelectorAll('[data-speed]').forEach((b) =>
     b.addEventListener('click', () => {
       M.speed = +b.dataset.speed;
+      app.silence(); // 이미 튼 소리는 바뀐 빠르기와 맞지 않는다
       paintMotion();
     }),
   );
@@ -688,7 +691,7 @@ export function setupViews(app) {
       view.near = 1.4;
       return;
     }
-    S.att?.voice.forEach((v) => v?.stop());
+    app.silence();
     Object.assign(S, {
       att: null,
       attW: 0,

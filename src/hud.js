@@ -12,9 +12,11 @@ export function setupHud({ input, attack }) {
   const list = $('acts'),
     more = $('more');
   const unfold = (on) => {
+    const at = document.activeElement;
     list.classList.toggle('open', on);
     more.setAttribute('aria-expanded', on);
     more.textContent = t(on ? '닫기' : '더 보기');
+    if (list.contains(at) && !at.getClientRects().length) more.focus(); // 키보드로 고른 단추가 목록과 함께 사라졌을 때
   };
   more.addEventListener('click', () => unfold(!list.classList.contains('open')));
   $('c').addEventListener('pointerdown', () => unfold(false));

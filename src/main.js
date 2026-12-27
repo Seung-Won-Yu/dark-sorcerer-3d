@@ -113,8 +113,11 @@ addEventListener('keydown', (e) => {
   mark();
 });
 addEventListener('keyup', (e) => {
-  photo?.up(MAP[e.code]);
-  if (MAP[e.code]) input.keys.delete(MAP[e.code]);
+  // Mac은 ⌘를 누르고 있는 동안 뗀 키를 알려 주지 않는다. ⌘를 뗄 때 모두 뗀 것으로 친다
+  for (const k of e.key === 'Meta' ? Object.values(MAP) : [MAP[e.code]]) {
+    photo?.up(k);
+    input.keys.delete(k);
+  }
   mark();
 });
 addEventListener('blur', () => {
@@ -284,7 +287,7 @@ function attack(n, as, own) {
   S.next = null;
   if (n === '피격') n = as || nextHit();
   if (S.fl && !AIR.has(n)) S.fl = false;
-  S.att?.voice.forEach((v) => v?.stop());
+  silence();
   S.att = S.sit ? fromSeat(n) : begin(n);
   trail.cut();
 }
@@ -300,11 +303,13 @@ function struck(n, { from, at, far, lead, last }) {
   if (last) S.fl = false; // 마지막 일격이면 떠 있다가도 떨어진다
   if (S.fl && !AIR.has(n)) n = '피격';
   S.next = null;
-  S.att?.voice.forEach((v) => v?.stop());
+  silence();
   S.att = Object.assign(begin(n, 0.4 - lead), { from: far ? from.clone() : at.clone(), melee: !far });
   trail.cut();
   return true;
 }
+/** 지금 동작에 맞춰 틀어 둔 소리를 멈춘다. 아직 나지 않은 것까지 */
+const silence = () => S.att?.voice.forEach((v) => v?.stop());
 /** 동작 하나를 t초부터 시작할 때 필요한 값. loud면 소리도 맞춰 튼다 */
 function begin(n, t = RULE[n]?.from ?? clips[n].span?.[0] ?? 0, loud = true) {
   const c = clips[n],
@@ -527,7 +532,6 @@ function blink() {
   }
   flare(hero.position.clone().setY(hero.position.y + 1.1), WITCHFIRE, 15, 4);
   gust(hero.position, 0.6);
-  S.gustAt = S.t;
 }
 /** 성의 불: on이면 꺼져 있다. z는 손을 쥔 자리, r은 거기서부터 불이 꺼진 거리, k는 어두워진 정도 */
 const hush = { on: false, z: 0, r: -9, k: 0 },
@@ -680,7 +684,7 @@ function sorcery(dt) {
       p = hero.position;
     for (let n = dt * 900 * Math.sin(S.gone * Math.PI) + Math.random(); n >= 1; n--) {
       const a = rnd(0, 6.283),
-        y = clamp((back ? S.gone : S.gone) * 2.05 + rnd(-0.25, 0.25), 0.03, 2.1),
+        y = clamp(S.gone * 2.05 + rnd(-0.25, 0.25), 0.03, 2.1),
         r = rnd(0.08, 0.36) * (y > 1.6 ? 0.6 : 1),
         c = Math.cos(a),
         s = Math.sin(a);
@@ -759,7 +763,7 @@ function during(A, dt) {
     const d = V3().copy(tip).sub(mid).normalize();
     for (let n = dt * 620 + Math.random(); n >= 1; n--) {
       const q = 0.16;
-      sparks.add(tip.x, tip.y, tip.z, ...[d.x, d.y, d.z].map((x) => 0), 0.01, { g: 2.4 });
+      sparks.add(tip.x, tip.y, tip.z, 0, 0, 0, 0.01, { g: 2.4 });
       const o = sparks.next * 3,
         sp = rnd(6, 17);
       sparks.v[o] = (d.x + rnd(-q, q)) * sp;
@@ -1403,6 +1407,8 @@ async function load() {
   }
   const pm = new THREE.PMREMGenerator(renderer);
   scene.environment = pm.fromEquirectangular(env).texture;
+  pm.dispose();
+  env.dispose();
   scene.environmentIntensity = 1.3;
   skinU.uTx.value = detailTexture();
   mist = new Mist(
@@ -1564,11 +1570,10 @@ async function load() {
       attack,
       rise,
       fires,
-      gust,
+      silence,
       lens,
       mouse,
       storm,
-      thunder,
       swell: () => seams.swell(),
     },
     ...{
@@ -1692,14 +1697,21 @@ window.demo = {
   ratio: screen.pixels,
   setRatio: screen.setPixels,
 };
-/** 소리는 화면이 뜬 뒤에 받는다 */
-async function loadSound() {
-  const first = thrifty ? quiet() : loadMusic();
-  await Promise.all([first, ...Object.keys(await soundList()).map(effect)]);
-}
+// 소리는 화면이 뜬 뒤에 받는다. 못 받은 것은 비워 두었다가 연결이 돌아오면 다시 받는다
+const loadEffects = () =>
+  soundList().then(
+    (list) => Object.keys(list).forEach(effect),
+    () => {},
+  );
 let listed;
 const effects = {},
-  soundList = () => (listed ??= bytes('sound/index.json', true).then((b) => JSON.parse(new TextDecoder().decode(b)))),
+  soundList = () =>
+    (listed ??= bytes('sound/index.json', true)
+      .then((b) => JSON.parse(new TextDecoder().decode(b)))
+      .catch((e) => {
+        listed = undefined;
+        throw e;
+      })),
   effect = (n) =>
     (effects[n] ??= soundList()
       .then((list) => {
@@ -1708,18 +1720,17 @@ const effects = {},
         return bytes(`sound/${file}.m4a`, true);
       })
       .then((b) => sound.add(n, b))
-      .catch(() => {})); // 하나를 못 받아도 나머지는 받는다
+      .catch(() => delete effects[n])); // 하나를 못 받아도 나머지는 받는다
 /** 등장 곡부터 차례로 받는다 */
 async function loadMusic() {
-  const { music } = sound;
-  if (!music || music.asked) return;
-  music.asked = true;
+  if (!sound.music) return;
+  sound.music.asked = true;
   for (const n of TRACKS) await track(n);
 }
 const track = (n) =>
   (tracks[n] ??= bytes(`sound/music/${n}.m4a`, true)
     .then((b) => sound.add(n, b, sound.music.buf))
-    .catch(() => {})); // 한 곡을 못 받아도 나머지는 받는다
+    .catch(() => delete tracks[n])); // 한 곡을 못 받아도 나머지는 받는다
 const tracks = {};
 const gate = 'gate' in document.body.dataset; // 3D보다 먼저 뜬 첫 화면. index.html이 켠다
 const thrifty = navigator.connection?.saveData;
@@ -1737,7 +1748,13 @@ load()
     comeBack();
     renderer.setAnimationLoop(frame);
     letIn();
-    loadSound();
+    if (thrifty) quiet();
+    else loadMusic();
+    loadEffects();
+    addEventListener('online', () => {
+      loadEffects();
+      if (sound.music?.asked) loadMusic();
+    });
     if (!isSmall)
       sharpen(renderer, calm, [
         'A_color',

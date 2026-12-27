@@ -522,8 +522,11 @@ body[data-fate='lose'] #duel::before {
 /* 이기고 진 장면: 단추를 치우고 가운데 아래에 결과만 */
 body[data-fate] :is(.hud, #duel .bars, #foeend) {
   opacity: 0;
+  visibility: hidden; /* Tab으로도 가지 않게 */
   pointer-events: none;
-  transition: opacity 0.5s;
+  transition:
+    opacity 0.5s,
+    visibility 0s 0.5s;
 }
 body[data-fate] .hud * {
   pointer-events: none;
@@ -1062,6 +1065,7 @@ input[type='range']::-moz-range-thumb {
 }
 /* 그래픽카드가 화면을 거두어 갔을 때 */
 body[data-lost] #load {
+  display: grid; /* 첫 화면으로 들어온 사람에게도 */
   opacity: 1;
   visibility: visible;
   pointer-events: auto;

@@ -10,30 +10,32 @@ export const isSmall =
   (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900) || !!revived()?.light;
 
 const url = (name) => `assets/${name}?v=${files[name][1]}`;
-/** quiet이면 진행 막대에 넣지 않는다(화면이 뜬 뒤에 받는 것) */
-async function open(name, quiet) {
+/** 파일 하나를 끝까지 받는다. 받다가 끊기면 처음부터 다시 받는다. quiet이면 진행 막대에 넣지 않는다(화면이 뜬 뒤에 받는 것) */
+async function take(name, quiet, open = (body) => body) {
   if (!quiet) progress.need += files[name][0];
-  let r;
   for (let k = 0; ; k++) {
-    r = await fetch(url(name)).catch((e) => ({ ok: false, status: e.message }));
-    if (r.ok) break;
-    if (k >= 3) throw new Error(`${name} (${r.status})`);
-    await new Promise((f) => setTimeout(f, 300 * 2 ** k)); // 연결이 잠깐 끊긴 것이면 다시 받는다
-  }
-  if (quiet) return r.body;
-  return r.body.pipeThrough(
-    new TransformStream({
+    let got = 0;
+    const count = {
       transform(chunk, out) {
+        got += chunk.byteLength;
         progress.got += chunk.byteLength;
         progress.tell?.(Math.min(progress.got / progress.need, 1));
         out.enqueue(chunk);
       },
-    }),
-  );
+    };
+    try {
+      const r = await fetch(url(name));
+      if (!r.ok) throw new Error(r.status);
+      return await new Response(open(quiet ? r.body : r.body.pipeThrough(new TransformStream(count)))).arrayBuffer();
+    } catch (e) {
+      progress.got -= got;
+      if (k >= 3) throw new Error(`${name} (${e.message})`);
+      await new Promise((f) => setTimeout(f, 300 * 2 ** k));
+    }
+  }
 }
-export const bytes = async (name, quiet) => new Response(await open(name, quiet)).arrayBuffer();
-export const unzip = async (name, quiet) =>
-  new Response((await open(name, quiet)).pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+export const bytes = (name, quiet) => take(name, quiet);
+export const unzip = (name, quiet) => take(name, quiet, (body) => body.pipeThrough(new DecompressionStream('gzip')));
 
 /** 압축이 잘되게 바이트 자리끼리 모아 둔 glb를 원래 순서로 되돌린다. 모으는 쪽은 tools/web/pack_scene.py */
 export function unplane(buf) {
@@ -122,10 +124,13 @@ export async function sharpen(renderer, calm, first = []) {
   loaded.sort((a, b) => rank(a.name) - rank(b.name));
   if (!bitmap) return; // 조각으로 나눌 수 없는 브라우저는 처음 그림을 그대로 쓴다
   for (const { name, t, flip } of loaded) {
-    const img = await image(`tex/hi/${name}.avif`, flip, true).catch(() => null);
-    if (!img) return;
-    await swap(renderer, t, img, calm);
-    img.close();
+    // 한 장이 잘못돼도 그 그림만 처음 것으로 두고 나머지는 바꾼다
+    try {
+      const img = await image(`tex/hi/${name}.avif`, flip, true);
+      await swap(renderer, t, img, calm).finally(() => img.close());
+    } catch (e) {
+      console.warn(`${name}을 선명한 그림으로 바꾸지 못했다: ${e.message}`);
+    }
   }
 }
 const frame = () => new Promise((r) => requestAnimationFrame(r)),
@@ -144,19 +149,24 @@ async function swap(renderer, t, img, calm) {
   n.needsUpdate = true;
   renderer.initTexture(n);
   n.generateMipmaps = false;
-  for (let y = 0; y < h; y += TILE)
-    for (let x = 0; x < w; x += TILE) {
-      const last = y + TILE >= h && x + TILE >= w;
-      tile.image = await createImageBitmap(img, x, y, Math.min(TILE, w - x), Math.min(TILE, h - y), {
-        premultiplyAlpha: 'none',
-        colorSpaceConversion: 'none',
-      });
-      await frame();
-      if (!calm()) for (let k = 0; k < 3; k++) await frame();
-      n.generateMipmaps = last; // 작은 크기들은 마지막 조각 뒤에 한 번만 만든다
-      renderer.copyTextureToTexture(tile, n, null, at.set(x, y));
-      tile.image.close();
-    }
+  try {
+    for (let y = 0; y < h; y += TILE)
+      for (let x = 0; x < w; x += TILE) {
+        const last = y + TILE >= h && x + TILE >= w;
+        tile.image = await createImageBitmap(img, x, y, Math.min(TILE, w - x), Math.min(TILE, h - y), {
+          premultiplyAlpha: 'none',
+          colorSpaceConversion: 'none',
+        });
+        await frame();
+        if (!calm()) for (let k = 0; k < 3; k++) await frame();
+        n.generateMipmaps = last; // 작은 크기들은 마지막 조각 뒤에 한 번만 만든다
+        renderer.copyTextureToTexture(tile, n, null, at.set(x, y));
+        tile.image.close();
+      }
+  } catch (e) {
+    n.dispose(); // 잡아 둔 큰 자리를 돌려준다
+    throw e;
+  }
   const now = renderer.properties.get(t),
     old = now.__webglTexture;
   now.__webglTexture = renderer.properties.get(n).__webglTexture;

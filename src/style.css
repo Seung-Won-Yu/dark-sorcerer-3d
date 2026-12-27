@@ -944,6 +944,16 @@ input[type='range']::-moz-range-thumb {
     opacity 0.9s,
     visibility 0s 0.9s;
 }
+/* 그래픽카드가 화면을 거두어 갔을 때 */
+body[data-lost] #load {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: none;
+}
+body[data-lost] #load div {
+  display: none;
+}
 
 /* ───────── 손가락으로 쓰는 화면 */
 @media (pointer: coarse), (max-width: 760px) {

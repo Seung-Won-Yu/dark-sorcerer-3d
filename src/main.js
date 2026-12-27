@@ -30,6 +30,7 @@ import { Motion } from './motion.js';
 import { setupHud } from './hud.js';
 import { setupPhoto } from './photo.js';
 import { t, either } from './lang.js';
+import { guard, lastPlace } from './revive.js';
 import { bytes, unzip, unplane, unpackEnv, texture, sharpen, onProgress, isSmall } from './assets.js';
 
 /** 번개는 화면에 보이는 창 너머에 치고, 창으로 드는 빛과 그림자는 달빛과 같은 쪽에서 온다 */
@@ -1379,7 +1380,7 @@ async function load() {
     $('open').textContent = Math.round(k * 95);
   });
   const [H, hall, env, thr, foeBin, ...tx] = await Promise.all([
-    unzip('hero.bin').then(unpackHero),
+    unzip(isSmall ? 'hero_s.bin' : 'hero.bin').then(unpackHero),
     gl('hall.bin'),
     unzip('env.bin').then(unpackEnv),
     gl('throne.bin'),
@@ -1625,6 +1626,28 @@ function frame(now) {
   screen.quality(raw);
 }
 let views, photo;
+// 그래픽카드가 화면을 거두어 가면 있던 자리에서 다시 연다
+guard(
+  renderer.domElement,
+  () => (view.name !== 'play' ? null : S.sit ? [0, TZ - 2.4, 0, 0.42] : [hero.position.x, hero.position.z, S.head, cam.yaw]),
+  (soon) => {
+    $('msg').textContent = soon
+      ? either('화면이 멈춰 다시 여는 중입니다', 'The screen stopped. Reopening it')
+      : either('화면이 또 멈췄습니다. 다른 앱을 닫고 다시 열어 주세요', 'The screen stopped again. Close other apps, then reload');
+    $('again').hidden = soon;
+    document.body.dataset.lost = '';
+    sound.sleep(true);
+  },
+);
+/** 되살린 화면이면 서 있던 자리로 옮긴다 */
+function comeBack() {
+  const [x, z, head, yaw] = lastPlace() ?? [];
+  if (view.name !== 'play' || !free(x, z)) return;
+  hero.position.set(x, 0, z);
+  S.head = head;
+  cam.yaw = cam.dy = yaw;
+  cam.at.set(x, 1.12, z);
+}
 window.demo = {
   THREE,
   views: () => views,
@@ -1714,6 +1737,7 @@ const opening = () => Promise.all([track('entrance'), effect('등장말')]);
 if (gate && !thrifty && sound.music) opening();
 load()
   .then(() => {
+    comeBack();
     renderer.setAnimationLoop(frame);
     letIn();
     loadSound();

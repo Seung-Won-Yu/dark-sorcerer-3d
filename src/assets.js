@@ -1,10 +1,13 @@
 // 파일 받기: 받은 바이트만큼 진행 막대를 채우고, 압축을 풀고, 그림을 화면 밖에서 펼친다
 import * as THREE from 'three';
 import { files } from './manifest.js';
+import { revived } from './revive.js';
 
 const progress = { need: 0, got: 0, tell: null };
 export const onProgress = (f) => (progress.tell = f);
-export const isSmall = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900;
+/** 가벼운 판을 쓰는가: 휴대폰이거나, 그래픽 메모리가 모자라 화면이 한 번 멈췄던 기기(revive.js) */
+export const isSmall =
+  (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900) || !!revived()?.light;
 
 const url = (name) => `assets/${name}?v=${files[name][1]}`;
 /** quiet이면 진행 막대에 넣지 않는다(화면이 뜬 뒤에 받는 것) */
@@ -103,7 +106,8 @@ async function image(name, flip, quiet) {
 }
 const loaded = [];
 export async function texture(name, { srgb = false, flip = false, repeat = false } = {}) {
-  const t = new THREE.Texture(await image(`tex/${name}.avif`, flip));
+  const small = isSmall && files[`tex/s/${name}.avif`] ? 's/' : '',
+    t = new THREE.Texture(await image(`tex/${small}${name}.avif`, flip));
   t.flipY = bitmap ? false : flip;
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.anisotropy = isSmall ? 4 : 8;

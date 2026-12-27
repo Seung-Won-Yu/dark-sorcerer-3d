@@ -1,6 +1,7 @@
 """Blender에서 내보낸 character.glb와 clips.json을 웹 전용 파일 하나로 압축한다.
 
 uvx --with numpy python tools/web/pack_hero.py 내보낸폴더 assets/hero.bin
+uvx --with numpy python tools/web/pack_hero.py 내보낸폴더 assets/hero_s.bin 가볍게     휴대폰용: 면과 천 모양을 줄인다
 
 줄이는 방법
 - 점마다 적힌 값은 먼저 풀린 이웃 점들의 평균과 다른 만큼만 적는다.
@@ -11,16 +12,22 @@ uvx --with numpy python tools/web/pack_hero.py 내보낸폴더 assets/hero.bin
 """
 import gzip
 import json
+import os
 import struct
+import subprocess
 import sys
+import tempfile
 
 import numpy as np
 
 TYPES = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 SIZE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
-CLOTH_TOL = 0.25e-3  # 천 모양 하나가 가장 세게 쓰일 때의 허용 오차(m)
-POS_STEP = 0.08e-3
 src, out = sys.argv[1], sys.argv[2]
+LIGHT = len(sys.argv) > 3
+CLOTH_TOL = 0.8e-3 if LIGHT else 0.25e-3  # 천 모양 하나가 가장 세게 쓰일 때의 허용 오차(m)
+POS_STEP = 0.16e-3 if LIGHT else 0.08e-3
+KEEP = {"쇠A": 0.45, "쇠B": 0.42, "부츠": 0.5, "장갑": 0.5, "천C": 0.6, "치마": 0.5, "자락": 0.55, "망토": 0.5}  # 가볍게 할 때 남길 면
+MODES = {"망토": 100, "치마": 34, "자락": 34}  # 가볍게 할 때 남길 천 모양. 앞의 것일수록 크게 움직인다
 raw = open(src + "/character.glb", "rb").read()
 jn = struct.unpack("<I", raw[12:16])[0]
 G = json.loads(raw[20 : 20 + jn])
@@ -79,6 +86,33 @@ def octa(v, m):
     return np.round(xy * m).astype(np.int64)
 
 
+def lighten(name, X, N, I, group):
+    """X: 자세마다의 점 자리, N: 빛 방향. 남은 면의 번호와 그 점들을 돌려준다"""
+    y, z = X[0][:, 1], X[0][:, 2]
+    care = np.where((y > 1.6) & (z > 0.05), 6.0, 1.0)  # 얼굴은 가까이에서 본다
+    info = json.dumps({"points": len(X[0]), "faces": len(I) // 3, "poses": len(X), "keep": KEEP[name], "shade": 0.002 if name in MODES else 0.005}).encode()
+    with tempfile.TemporaryDirectory() as d:
+        a, b = os.path.join(d, "a"), os.path.join(d, "b")
+        with open(a, "wb") as f:
+            f.write(struct.pack("<I", len(info)) + info + b"".join(np.asarray(x, np.float32).tobytes() for x in X))
+            f.write((N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)).astype(np.float32).tobytes())
+            f.write(care.astype(np.float32).tobytes() + I.astype(np.uint32).tobytes() + group.astype(np.uint32).tobytes())
+        print(name, subprocess.run(["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "lighten.mjs"), a, b], check=True, capture_output=True, text=True).stdout.strip(), flush=True)
+        r = np.fromfile(b, np.uint32).astype(np.int64)
+    k = len(r) // 4
+    return r[:k], r[k:]
+
+
+def far_apart(W, n=7):
+    """세기들 가운데 서로 가장 다른 장면 몇 개"""
+    pick = [int(np.abs(W).sum(1).argmax())]
+    d = np.linalg.norm(W - W[pick[0]], axis=1)
+    while len(pick) < n:
+        pick.append(int(d.argmax()))
+        d = np.minimum(d, np.linalg.norm(W - W[pick[-1]], axis=1))
+    return pick
+
+
 head = {"meshes": [], "clips": {}}
 # ── 뼈대
 joints = G["skins"][0]["joints"]
@@ -114,6 +148,23 @@ for mi, m in enumerate(G["meshes"]):
     P0, N0, T0, UV, J, W = (acc(at[k]) for k in ("POSITION", "NORMAL", "TANGENT", "TEXCOORD_0", "JOINTS_0", "WEIGHTS_0"))
     parts = [(G["materials"][p["material"]]["name"], acc(p["indices"]).ravel().astype(np.int64)) for p in m["primitives"]]
     I = np.concatenate([p[1] for p in parts])
+    first_vertex = np.array(m["extras"]["first"])
+    owner = np.searchsorted(first_vertex, I[::3], "right") - 1  # 면마다의 부품
+    stuff = np.repeat(np.arange(len(parts)), [len(p[1]) // 3 for p in parts])  # 면마다의 재질
+    tg = m["primitives"][0].get("targets")
+    if tg and name in MODES and LIGHT:
+        tg = tg[: MODES[name]]
+    if LIGHT:
+        X = [P0]
+        if tg:
+            D = np.array([acc(k["POSITION"]) for k in tg]).astype(np.float32) / 32767
+            if name in MODES:
+                w = np.concatenate(list(weights[name].values()))[:, : len(tg)]
+                X += [P0 + np.tensordot(w[f].astype(np.float32), D, 1) for f in far_apart(w)]
+            else:
+                X += [P0 + d for d in D]
+        face, I = lighten(name, X, N0[:, :3].astype(float), I, stuff * 100 + owner)
+        owner, stuff = owner[face], stuff[face]
     # 삼각형에서 처음 쓰이는 차례로 점 번호를 다시 매긴다
     used, first = np.unique(I, return_index=True)
     order = used[np.argsort(first)]
@@ -123,13 +174,12 @@ for mi, m in enumerate(G["meshes"]):
     P, N, T, UV, J, W = P0[order], N0[order].astype(float), T0[order].astype(float), UV[order].astype(np.int64), J[order], W[order]
     par = parents(I.reshape(-1, 3), len(P))
     lo = P.min(0)
-    first_vertex = np.array(m["extras"]["first"])
     pieces = []  # 재질마다 [부품 이름, 번호 개수]. 부품끼리는 원래부터 이어져 있다
-    for _, i in parts:
-        k = np.searchsorted(first_vertex, i, "right") - 1
+    for q in range(len(parts)):
+        k = np.repeat(owner[stuff == q], 3)
         cut = np.flatnonzero(np.diff(k)) + 1
         pieces.append([[m["extras"]["parts"][k[x]], int(y - x)] for x, y in zip([0, *cut], [*cut, len(k)])])
-    e = {"name": name, "count": len(P), "parts": [[k, len(i), q] for (k, i), q in zip(parts, pieces)], "min": [float(x) for x in lo], "step": POS_STEP, "s": {}}
+    e = {"name": name, "count": len(P), "parts": [[k, sum(c for _, c in q), q] for (k, _), q in zip(parts, pieces)], "min": [float(x) for x in lo], "step": POS_STEP, "s": {}}
     s = e["s"]
     top = np.maximum.accumulate(I)
     s["i"] = stream("면", np.concatenate([[0], top[:-1] + 1]) - I + 0 * I if I[0] == 0 else None, False)
@@ -139,7 +189,6 @@ for mi, m in enumerate(G["meshes"]):
     s["u"] = stream("펼친 자리", predict((UV * 16383 + 32767) // 65535, par).T)
     s["j"] = stream("뼈 번호", J.T, False)
     s["w"] = stream("뼈 비중", W.T, False)
-    tg = m["primitives"][0].get("targets")
     if tg and name in ("부츠", "장갑"):  # 몇 개뿐인 모양은 그대로
         e["targets"] = len(tg)
         s["dp"] = stream("작은 모양", np.concatenate([np.round(acc(k["POSITION"])[order] / 32767 / POS_STEP).astype(np.int64).T.ravel() for k in tg]))
@@ -152,7 +201,7 @@ for mi, m in enumerate(G["meshes"]):
         weld, f = rk[inv.ravel()], f[o]
         M = np.array([acc(k["POSITION"])[order] for k in tg]).astype(float) / 32767
         assert np.abs(M - M[:, f][:, weld]).max() < 1e-4, "겹친 두 점이 따로 움직인다"
-        st = np.maximum(CLOTH_TOL / np.maximum(peak[name], 1e-6), 1 / 32000)
+        st = np.maximum(CLOTH_TOL / np.maximum(peak[name][: len(tg)], 1e-6), 1 / 32000)
         Q = np.round(M[:, f] / st[:, None, None]).astype(np.int64)  # 모양×점×3
         wp = parents(weld[I].reshape(-1, 3), len(f))
         R = predict(np.moveaxis(Q, 1, 0).reshape(len(f), -1), wp).reshape(len(f), len(M), 3)
@@ -178,7 +227,7 @@ for n, (q, t) in raw_clips.items():
     F = META[n]["frames"]
     for f in range(1, F):
         q[f] *= np.sign((q[f] * q[f - 1]).sum(1, keepdims=True) + 1e-12)
-    w = np.concatenate([weights[k][n] for k in head["order"]], 1)
+    w = np.concatenate([weights[k][n][:, : MODES.get(k) if LIGHT else None] for k in head["order"]], 1)
     c = {k: v for k, v in META[n].items()}
     c["q"] = stream("동작", motion(q.reshape(F, -1), head["steps"][0]))
     c["t"] = stream("동작", motion(t, head["steps"][1]))

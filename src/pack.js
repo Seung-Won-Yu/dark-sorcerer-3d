@@ -1,4 +1,4 @@
-// 웹 전용으로 압축한 캐릭터(assets/hero.bin)를 푼다. 적는 쪽은 tools/web/pack_hero.py
+// 웹 전용으로 압축한 캐릭터(assets/hero.bin, 휴대폰은 hero_s.bin)를 푼다. 적는 쪽은 tools/web/pack_hero.py
 import * as THREE from 'three';
 
 export const gunzip = (stream) => new Response(stream.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();

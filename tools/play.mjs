@@ -145,6 +145,20 @@ const TESTS = {
     must(await b.run('D.scene?.n === "win" && +localStorage.getItem("best") > 0'), '이긴 장면이나 기록이 없다');
     await seen(b, '이긴 장면');
     must(await b.run('go(8); !D.scene && !demo.S.scene && !demo.S.att'), '이긴 뒤 조작으로 돌아오지 않는다');
+    // 쓰러질 만큼 맞은 직후에 남은 석상을 모두 끝냈으면 이긴 것이다
+    const tie = await b.run(`(() => {
+      D.call();
+      go(30, () => D.in.length === 2 && D.foes.every((f) => f.fights));
+      D.hp = 1;
+      D.safe = 0;
+      demo.S.att = null;
+      D.hurt(D.foes[0], { n: '베기' });
+      if (!D.late.length) return '맞지 않았다';
+      for (const f of D.foes) (f.hp = 1), f.damage(50, f.chest.clone(), f.chest.clone().set(0, 0, 1), true);
+      go(3, () => D.scene);
+      return D.scene?.n;
+    })()`);
+    must(tie === 'win', `먼저 이기고도 진다: ${tie}`);
   },
 
   async 화면(b, site) {

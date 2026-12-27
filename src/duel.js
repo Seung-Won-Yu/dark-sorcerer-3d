@@ -240,9 +240,11 @@ export class Duel {
     this.late.push([
       lead,
       () => {
-        this.hp = Math.max(0, this.hp - n);
+        if (this.scene || !this.in.length) return; // 닿기 전에 싸움이 끝났다
+        const won = !this.in.some((f) => f.fights); // 남은 석상을 먼저 끝냈으면 쓰러지지 않고 버틴다
+        this.hp = Math.max(won ? 1 : 0, this.hp - n);
         this.flash('hit');
-        if (last) this.lose(foe);
+        if (last && !won) this.lose(foe);
         this.show();
       },
     ]);

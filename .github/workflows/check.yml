@@ -2,7 +2,6 @@ name: 검사
 
 on:
   push:
-    branches: [main]
   pull_request:
 
 permissions:
@@ -10,6 +9,7 @@ permissions:
 
 jobs:
   check:
+    name: 코드와 자료
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -17,3 +17,21 @@ jobs:
         with:
           persist-credentials: false
       - run: node tools/check.mjs
+
+  play:
+    name: 실제 화면
+    runs-on: macos-latest # 그래픽 가속이 되는 서버. 리눅스 서버는 한 장 그리는 데 40초가 걸린다
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node tools/play.mjs
+        env:
+          SHOTS: ${{ runner.temp }}/shots
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: 걸린-화면
+          path: ${{ runner.temp }}/shots
+          retention-days: 7

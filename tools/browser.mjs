@@ -41,7 +41,14 @@ const CHROME = [
 ].find((p) => p && existsSync(p));
 
 /** 창 하나를 띄운다. phone이면 손가락으로 만지는 작은 화면으로 꾸민다. soft면 그래픽카드 없이 그린다 */
-export async function launch({ width = 1280, height = 720, scale = 1, phone = false, soft = !!process.env.CI, args = [] } = {}) {
+export async function launch({
+  width = 1280,
+  height = 720,
+  scale = 1,
+  phone = false,
+  soft = !!process.env.CI && process.platform === 'linux',
+  args = [],
+} = {}) {
   if (!CHROME) throw new Error('Chrome을 찾지 못했습니다. CHROME에 실행 파일의 자리를 적어 주세요');
   const home = mkdtempSync(join(tmpdir(), 'sorcerer-')),
     child = spawn(
@@ -50,7 +57,7 @@ export async function launch({ width = 1280, height = 720, scale = 1, phone = fa
         ...['--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--mute-audio'],
         ...(soft ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--enable-gpu']),
         ...(!soft && process.platform === 'darwin' ? ['--use-angle=metal'] : []),
-        ...(process.env.CI ? ['--no-sandbox'] : []),
+        ...(process.env.CI && process.platform === 'linux' ? ['--no-sandbox'] : []),
         ...['--remote-debugging-port=0', `--user-data-dir=${home}`, `--window-size=${width},${height}`, ...args, 'about:blank'],
       ],
       { stdio: 'ignore' },

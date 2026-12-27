@@ -16,14 +16,29 @@ jobs:
     name: 코드와 자료
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      screen: ${{ steps.changed.outputs.screen }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # 무엇이 바뀌었는지 견줄 수 있게 이력까지
+          filter: blob:none
       - run: node tools/check.mjs
+      - id: changed # 문서만 바뀌었으면 화면은 다시 보지 않는다
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          base=$(git merge-base HEAD origin/main)
+          if [ "$GITHUB_REF" = refs/heads/main ] && git cat-file -e "$BEFORE^{commit}"; then base=$BEFORE; fi
+          files=$(git diff --name-only --no-renames "$base" HEAD -- . ':!*.md' ':!docs')
+          echo "$files"
+          echo "screen=$([ -n "$files" ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
 
   play:
     name: 실제 화면
+    needs: check
+    if: needs.check.outputs.screen == 'yes'
     runs-on: macos-latest # 그래픽 가속이 되는 서버. 리눅스 서버는 한 장 그리는 데 40초가 걸린다
     timeout-minutes: 10
     steps:

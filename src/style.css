@@ -372,6 +372,7 @@ body[data-photo]::after {
   inset: var(--top) 16px auto;
   z-index: 5;
   text-align: center;
+  word-break: keep-all;
   text-wrap: balance;
   font-size: 13px;
   text-shadow: var(--halo);

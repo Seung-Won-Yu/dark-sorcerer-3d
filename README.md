@@ -12,9 +12,8 @@ Vanilla JavaScript · Three.js · Blender · Python
 
 ![불 꺼진 성에서 화로가 차례로 타오르고 왕좌의 인물이 일어서는 등장 장면](docs/entrance.webp)
 
-| 동작 | 뼈대 | 모델 | 첫 화면이 뜨는 시간(20 Mbps) | 속도(M4 Pro) |
-| :---: | :---: | :---: | :---: | :---: |
-| **25가지** | **19개** | **삼각형 30만 개** | **0.2초** | **초당 60장** |
+동작&nbsp;**25가지** · 뼈대&nbsp;**19개** · 삼각형&nbsp;**30만&nbsp;개**<br>
+첫&nbsp;화면&nbsp;**0.2초**&nbsp;(20&nbsp;Mbps) · **초당&nbsp;60장**&nbsp;(M4&nbsp;Pro)
 
 </div>
 

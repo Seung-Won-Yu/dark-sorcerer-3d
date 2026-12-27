@@ -28,6 +28,10 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="./docs/icon.svg" type="image/svg+xml" />
     <link rel="preload" as="image" href="./assets/gate.webp" />
+    <!-- 미리 받기보다 앞에 두어야 한다. 뒤에 두면 새로고침할 때 three를 찾지 못하고 멎는다 -->
+    <script type="importmap">
+      { "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/jsm/" } }
+    </script>
     <link rel="modulepreload" href="./lib/three.core.js" />
     <link rel="modulepreload" href="./lib/three.module.js" />
     <link rel="modulepreload" href="./src/main.js" />
@@ -80,9 +84,6 @@
     <link rel="modulepreload" href="./src/storm.js" />
     <link rel="modulepreload" href="./src/views.js" />
     <link rel="stylesheet" href="./src/style.css" />
-    <script type="importmap">
-      { "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/jsm/" } }
-    </script>
   </head>
   <body data-view="show" data-show="intro">
     <script>

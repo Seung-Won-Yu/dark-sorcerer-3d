@@ -31,6 +31,8 @@ order = ["lib/three.core.js", "lib/three.module.js", "src/main.js"]
 lines = "".join(f'    <link rel="modulepreload" href="./{p}" />\n' for p in order + sorted(p for p in seen if p not in order))
 page = open(root + "/index.html").read()
 fixed = re.sub(r'(?:    <link rel="modulepreload" [^\n]*\n)+', lambda _: lines, page, count=1)
+if page.index('type="importmap"') > page.index('rel="modulepreload"'):
+    sys.exit("index.html의 importmap은 미리 받기 목록보다 앞에 있어야 한다. 뒤에 있으면 새로고침할 때 열리지 않는다")
 if "--check" in sys.argv:
     sys.exit(0 if fixed == page else "index.html의 미리 받기 목록이 코드와 다르다. python3 tools/web/preload.py 를 돌린다")
 open(root + "/index.html", "w").write(fixed)

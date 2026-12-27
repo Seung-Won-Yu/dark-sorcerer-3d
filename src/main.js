@@ -169,6 +169,7 @@ const S = {
   bp: 0,
   sit: null,
   sitW: 0,
+  scene: null, // 싸움에서 이기거나 진 장면(win·lose)
   chin: false, // 왕좌에서 턱을 괴고 있는가
   chinW: 0,
   words: false, // 지난번에 외운 주문
@@ -235,6 +236,7 @@ const HITS = {
     피격무릎: { dir: [1, 0], p: 1.5, again: 2.75, tone: 0.8 },
   },
   bag = Object.keys(HITS);
+const KNEEL = 1.75; // 무릎을 다 꿇은 때
 let lastHit;
 for (const n in HITS) RULE[n] = { hit: [0.4], free: n === '피격무릎' ? 2.55 : 1.5, rate: 1, from: 0 };
 function nextHit() {
@@ -265,8 +267,8 @@ const hitAt = (n, o) => {
       c = Math.cos(S.head);
     return o.set(s * a + c * b, 0, c * a - s * b).normalize();
   };
-function attack(n, as) {
-  if (!ready) return;
+function attack(n, as, own) {
+  if (!ready || (S.scene && !own && n !== '석상')) return; // 이기고 지는 장면 동안에는 제 할 일만 한다
   if (n === '왕좌') return throne();
   if (n === '부양') return float();
   if (n === '턱괴기') return chin();
@@ -287,7 +289,7 @@ function attack(n, as) {
   trail.cut();
 }
 /** 석상에게 맞는다. 맞을 수 없는 때면 false. lead는 닿기까지 남은 시간 */
-function struck(n, { from, at, far, lead }) {
+function struck(n, { from, at, far, lead, last }) {
   if (!ready || view.name !== 'play' || S.gone > 0.25) return false;
   if (S.att && !S.att.out && HITS[S.att.n] && S.att.t < 0.9) return false; // 막 맞은 뒤에는 다시 맞지 않는다
   if (S.sit) {
@@ -295,6 +297,7 @@ function struck(n, { from, at, far, lead }) {
     if (S.sit.m === 'on') return (rise(), false);
     S.sit = null;
   }
+  if (last) S.fl = false; // 마지막 일격이면 떠 있다가도 떨어진다
   if (S.fl && !AIR.has(n)) n = '피격';
   S.next = null;
   S.att?.voice.forEach((v) => v?.stop());
@@ -473,6 +476,7 @@ function strike(A, i) {
     sparks.burst(v2, 90, 0.8, 4.2, { g: 4, life: 0.8 });
     flare(v2, FIRE, 9, 4.5);
     cam.shake = 0.3;
+    duel?.heal();
   } else if (HITS[A.n]) {
     const p = HITS[A.n].p,
       d = hitDir(A.n, V3());
@@ -894,8 +898,8 @@ function tick(dt) {
   }
   if (A && manual && A.t > A.free) A.out = true;
   const busy = A && !A.out,
-    bk = K.has('back') && !Q && !busy && !S.fl;
-  if (bk) want = false;
+    bk = K.has('back') && !Q && !busy && !S.fl && !S.scene;
+  if (bk || S.scene) want = false;
   // 멈춰 선 채 크게 돌아설 때는 돌아서기 동작을 쓴다. 지팡이 든 쪽이 정해져 있어 늘 오른쪽으로 돈다
   if (S.tn && !S.tn.out && (busy || still || S.fl)) {
     S.tn.out = true;
@@ -1009,6 +1013,7 @@ function tick(dt) {
   if (S.bv > 0) S.bp = (S.bp + (Math.max(S.bv, 0.5 * BACK.v) / BACK.L) * dt) % 1;
   if (A) {
     A.t += dt * A.rate;
+    if (S.scene === 'lose' && A.n === '피격무릎') A.t = Math.min(A.t, KNEEL); // 진 동안에는 일어서지 못한다
     if (A.t >= A.end) A.out = true;
     S.attW = A.out ? S.attW - dt / 0.34 : Math.min(1, S.attW + dt / A.ease);
     if (S.attW <= 0) {
@@ -1234,16 +1239,13 @@ function finish(dt, { want, busy, bk, still, Q, diff, wm, bw, us, g, aw, tw, sw_
   }
   floorU.uHitT.value += dt;
   floorU.uHero.value.copy(hero.position);
-  if (duel) {
-    const f = duel.foes.find((x) => x.mode !== 'sleep' && x.mode !== 'mend' && x.mode !== 'wake');
-    if (f)
-      floorU.uFoe.value.set(
-        f.root.position.x,
-        damp(floorU.uFoe.value.y, f.up ? 1 - 0.7 * Math.min(f.root.position.y, 1) : 0.45, 5, dt),
-        f.root.position.z,
-      );
-    else floorU.uFoe.value.y = damp(floorU.uFoe.value.y, 0, 4, dt);
-  }
+  duel?.foes.forEach((f, i) => {
+    const o = floorU.uFoe.value[i],
+      { x, y, z } = f.root.position,
+      on = f.mode !== 'sleep' && f.mode !== 'mend' && f.mode !== 'wake';
+    if (on) o.set(x, o.y, z);
+    o.y = damp(o.y, !on ? 0 : f.up ? 1 - 0.7 * Math.min(y, 1) : 0.45, on ? 5 : 4, dt);
+  });
   if (S.gone > 0.5) floorU.uHero.value.set(0, -9, 1e3);
   sorcery(dt);
   seams.step(dt, S, { dark: hush.k, still: view.still });
@@ -1506,6 +1508,14 @@ async function load() {
         zapAt.copy(at);
         zaps.fire(1.9, 0.6, S.mg > 0.5 ? 2 : 0, true);
       },
+      fires,
+      /** 이긴 순간: 성의 불이 초록으로 바뀌고 번개를 부른다 */
+      triumph() {
+        S.fl = false;
+        if (S.att) S.att.out = true; // 하던 동작이 있으면 거두고
+        attack('치켜들기', null, true);
+        S.mgHold = 4.5;
+      },
       framed() {
         cam.dd = Math.max(cam.dd, 5.2);
         cam.free = 0;
@@ -1588,7 +1598,7 @@ function score(dt) {
   if (G && G.hold) return; // 들어오기 전에는 조용히 기다린다
   sound.music?.step(dt, {
     at: G && G.phase === 'intro' ? G.t : null,
-    power: Math.max(S.mg, S.fl ? 0.75 : 0, 0.32 * S.sitW),
+    power: Math.max(S.mg, S.fl ? 0.75 : 0, 0.32 * S.sitW, duel.foe && !S.scene ? 0.55 : 0),
     dark: hush.k,
     soft: view.name === 'model',
   });
@@ -1605,7 +1615,7 @@ function frame(now) {
     return;
   }
   S.stop = Math.max(0, S.stop - dt);
-  tick(S.stop ? dt * 0.1 : dt); // 세게 부딪히는 순간 잠깐 멎는다
+  tick(S.stop ? dt * 0.1 : dt * duel.pace); // 세게 부딪히는 순간 잠깐 멎는다
   score(dt);
   draw(dt);
   screen.quality(raw);
@@ -1617,11 +1627,8 @@ guard(
   () => (view.name !== 'play' ? null : S.sit ? [0, TZ - 2.4, 0, 0.42] : [hero.position.x, hero.position.z, S.head, cam.yaw]),
   (soon) => {
     $('msg').textContent = soon
-      ? either('화면이 멈춰 다시 여는 중입니다', 'The screen stopped. Reopening it')
-      : either(
-          '화면이 또 멈췄습니다. 다른 앱을 닫고 다시 열어 주세요',
-          'The screen stopped again. Close other apps, then reload',
-        );
+      ? t('화면이 멈춰 다시 여는 중입니다')
+      : t('화면이 또 멈췄습니다. 다른 앱을 닫고 다시 열어 주세요');
     $('again').hidden = soon;
     document.body.dataset.lost = '';
     sound.sleep(true);

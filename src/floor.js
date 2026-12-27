@@ -6,7 +6,12 @@ import { mirrorU, MIRROR } from './mirror.js';
 import { V3 } from './base.js';
 
 const C = THREE.ShaderChunk;
-export const floorU = { uHero: { value: V3() }, uFoe: { value: V3(0, 0, 1e3) }, uHit: { value: V3() }, uHitT: { value: 99 } };
+export const floorU = {
+  uHero: { value: V3() },
+  uFoe: { value: [V3(0, 0, 1e3), V3(0, 0, 1e3)] },
+  uHit: { value: V3() },
+  uHitT: { value: 99 },
+};
 export function floorMaterial(T) {
   const m = new THREE.MeshStandardMaterial({
     map: T.color,
@@ -34,7 +39,7 @@ export function floorMaterial(T) {
       .replace(
         '#include <common>',
         `#include <common>
-      varying vec3 vWp; uniform vec3 uHero, uFoe, uHit; uniform float uHitT; float heroShade = 1.; ${WITCH} ${STORM} ${MIRROR}`,
+      varying vec3 vWp; uniform vec3 uHero, uFoe[2], uHit; uniform float uHitT; float heroShade = 1.; ${WITCH} ${STORM} ${MIRROR}`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -44,11 +49,11 @@ export function floorMaterial(T) {
       .replace(
         '#include <lights_fragment_end>',
         `#include <lights_fragment_end>
-      { float d = distance(vWp.xz, uHero.xz), fd = distance(vWp.xz, uFoe.xz), k = mix(.30, 1., heroShade)*(1.-.5*exp(-d*d*5.))*(1.-uFoe.y*.78*exp(-fd*fd*1.25)); reflectedLight.indirectDiffuse = witch(reflectedLight.indirectDiffuse)*k*dawn(vWp.z); reflectedLight.directDiffuse *= k; reflectedLight.directSpecular *= mix(.5, 1., heroShade); reflectedLight.indirectSpecular *= mix(.4, 1., heroShade); }
+      { float d = distance(vWp.xz, uHero.xz), f0 = distance(vWp.xz, uFoe[0].xz), f1 = distance(vWp.xz, uFoe[1].xz), k = mix(.30, 1., heroShade)*(1.-.5*exp(-d*d*5.))*(1.-uFoe[0].y*.78*exp(-f0*f0*1.25))*(1.-uFoe[1].y*.78*exp(-f1*f1*1.25)); reflectedLight.indirectDiffuse = witch(reflectedLight.indirectDiffuse)*k*dawn(vWp.z); reflectedLight.directDiffuse *= k; reflectedLight.directSpecular *= mix(.5, 1., heroShade); reflectedLight.indirectSpecular *= mix(.4, 1., heroShade); }
       if(uSky.x > .003){ vec3 N = normalize(mix(vec3(0., 1., 0.), inverseTransformDirection(normal, viewMatrix), .55)), R = reflect(normalize(vWp-cameraPosition), N); float s = mix(.15, 1., heroShade);
         reflectedLight.directDiffuse += BRDF_Lambert(diffuseColor.rgb)*SKYC*uSky.x*(95.*uSkyL.y*panes(vWp, uSkyL, .09)*s+1.);
         reflectedLight.directSpecular += SKYC*uSky.x*(.02+.4*pow(1.-max(R.y, 0.), 5.))*1.7*(1.-.8*roughnessFactor)*panes(vWp, R, .7)*s; }
-      if(uMirrorK > 0.){ vec3 V = normalize(cameraPosition-vWp), N = inverseTransformDirection(normal, viewMatrix); float near = min(distance(vWp.xz, uHero.xz), distance(vWp.xz, uFoe.xz)); // 발밑은 또렷하고 멀어질수록 번진다
+      if(uMirrorK > 0.){ vec3 V = normalize(cameraPosition-vWp), N = inverseTransformDirection(normal, viewMatrix); float near = min(distance(vWp.xz, uHero.xz), min(distance(vWp.xz, uFoe[0].xz), distance(vWp.xz, uFoe[1].xz))); // 발밑은 또렷하고 멀어질수록 번진다
         vec4 m = mirrored(vWp, N.xz, roughnessFactor, clamp(near-.25, 0., 3.)); float a = min(m.a, 1.)*uMirrorK, gloss = 1.-.85*roughnessFactor;
         reflectedLight.indirectSpecular *= 1.-.8*a; reflectedLight.directSpecular *= 1.-.5*a; reflectedLight.directSpecular += m.rgb*uMirrorK*gloss*(.08+1.05*pow(1.-max(V.y, 0.), 5.)); }`,
       )

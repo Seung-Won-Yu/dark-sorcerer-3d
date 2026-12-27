@@ -293,6 +293,7 @@ export class Foe {
       idle: 0,
       w: 0,
       cool: 0,
+      quiet: 9, // 때리고 난 뒤로 흐른 시간
       poise: 0,
       freeze: 0,
       away: 0,
@@ -413,11 +414,14 @@ export class Foe {
       dx = h.x - root.position.x,
       dz = h.z - root.position.z,
       d = Math.hypot(dx, dz),
-      way = Math.atan2(dx, dz) + app.around(root.position, dx / d, dz / d, BODY, d), // 기둥과 화로를 비껴간다
+      mine = app.may(this), // 다른 석상이 때리는 동안에는 한 걸음 물러서서 기다린다
+      near = mine ? 3 : 4.3,
+      way = Math.atan2(dx, dz) + app.around(root.position, dx / d, dz / d, BODY, d) + app.apart(this), // 기둥과 화로를 비껴간다
       off = wrap(way - this.head);
     this.turn = damp(this.turn, clamp(off * 2.4, -1.35, 1.35), 5, dt);
     this.head = wrap(this.head + this.turn * dt);
-    const go = d > 3 && Math.abs(off) < 0.9 ? Math.min(1.65, (d - 2.7) * 1.3) : 0;
+    const go = d > near && Math.abs(off) < 0.9 ? Math.min(1.65, (d - near + 0.3) * 1.3) : 0;
+    this.quiet += dt;
     this.v += clamp(go - this.v, -2.4 * dt, 1.5 * dt);
     root.position.x += Math.sin(this.head) * this.v * dt;
     root.position.z += Math.cos(this.head) * this.v * dt;
@@ -454,7 +458,7 @@ export class Foe {
     this.away = d > 24 ? this.away + dt : 0;
     if (this.away > 7) return this.retire();
     this.cool -= dt;
-    if (this.cool > 0 || !app.open()) return;
+    if (this.cool > 0 || !mine) return;
     if (d < 3.7 && Math.abs(off) < 0.6) this.start(Math.random() < (this.last === '베기' ? 0.35 : 0.65) ? '베기' : '내려찍기');
     else if (d > 6.5 && d < 17 && Math.abs(off) < 0.2) {
       if (Math.random() < 0.5) this.start('겨누기');
@@ -513,6 +517,7 @@ export class Foe {
     });
     if (a.c > a.end) {
       this.cool = rnd(0.7, 1.5) + (this.hp < 40 ? -0.3 : 0.2);
+      this.quiet = 0;
       this.to('hunt');
     }
   }

@@ -73,7 +73,12 @@ const EN = {
   닫기: 'Close',
   '석상과 싸우기': 'Fight the statues',
   '석상 깨우기': 'Wake a statue',
-  '석상 다시 세우기': 'Rebuild the statues',
+  '가장 빠른 기록입니다': 'A new best time',
+  '두 석상 함께 깨우기': 'Wake both statues',
+  '기운을 모으면 힘을 되찾습니다': 'Gather power to recover strength',
+  '두 석상을 모두 무너뜨렸습니다': 'Both statues have fallen',
+  '주인이 쓰러졌습니다': 'The master has fallen',
+  '다시 싸우기': 'Fight again',
   '왼쪽 석상': 'Left statue',
   '오른쪽 석상': 'Right statue',
   // 동작 보기

@@ -145,11 +145,28 @@
     </section>
     <section id="duel" aria-label="석상과 싸우기">
       <button id="wakefoe">석상 깨우기 <kbd>R</kbd></button>
-      <div class="foe">
-        <span id="foename">왼쪽 석상</span>
-        <div id="foehp" role="meter" aria-labelledby="foename" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"></div>
+      <div class="bars">
+        <div class="me">
+          <span id="mename">암흑의 마법사</span>
+          <div class="hp" id="herohp" role="meter" aria-labelledby="mename" aria-valuemin="0" aria-valuemax="100"></div>
+        </div>
+        <div class="them">
+          <div>
+            <span id="foename0">왼쪽 석상</span>
+            <div class="hp" id="foehp0" role="meter" aria-labelledby="foename0" aria-valuemin="0" aria-valuemax="100"></div>
+          </div>
+          <div>
+            <span id="foename1">오른쪽 석상</span>
+            <div class="hp" id="foehp1" role="meter" aria-labelledby="foename1" aria-valuemin="0" aria-valuemax="100"></div>
+          </div>
+        </div>
       </div>
       <p id="foeend" role="status"></p>
+      <div id="fate" role="status">
+        <p class="name" id="fatename"></p>
+        <p id="fateline"></p>
+        <button id="retry">다시 싸우기 <kbd>R</kbd></button>
+      </div>
     </section>
     <div class="hud">
       <div class="legs">

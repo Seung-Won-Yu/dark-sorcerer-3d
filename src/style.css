@@ -400,49 +400,152 @@ body[data-photo]::after {
   padding: 0 14px;
   font-size: 13px;
 }
-#wakefoe kbd {
+#duel kbd {
   font: inherit;
   margin-left: 6px;
   color: var(--dim);
 }
-#duel .foe {
+/* 왼쪽은 주인, 오른쪽은 석상. 석상이 둘이면 오른쪽에 두 줄로 쌓인다 */
+#duel .bars {
   display: none;
-  width: min(420px, 62vw);
-  text-align: center;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px;
+  width: min(720px, 100vw - 2 * var(--edge));
   font-size: 13px;
   text-shadow: 0 0 8px #07090b;
 }
-#duel.on .foe {
-  display: block;
+#duel.on .bars {
+  display: grid;
 }
-#duel.on #wakefoe {
+#duel.on #wakefoe,
+body[data-fate] #wakefoe {
   display: none;
 }
-#foehp {
-  height: 5px;
-  margin-top: 6px;
+#duel .them {
+  display: grid;
+  gap: 8px;
+  text-align: right;
+}
+#duel .bars > * {
+  align-content: start;
+}
+.hp {
+  position: relative;
+  height: 6px;
+  margin-top: 5px;
   background: rgba(9, 11, 13, 0.7);
   outline: 1px solid var(--line);
 }
-#foehp::before {
+/* 뒤에 남아 천천히 줄어드는 띠가 방금 잃은 만큼을 보여 준다 */
+.hp::before,
+.hp::after {
   content: '';
-  display: block;
-  height: 100%;
+  position: absolute;
+  inset: 0;
   background: #7fb6e8;
   transform: scaleX(var(--hp, 1));
+  transform-origin: right;
+  transition: transform 0.18s;
+}
+.hp::before {
+  background: #e9e2d2;
+  opacity: 0.55;
+  transition: transform 0.7s 0.35s;
+}
+.me .hp::before,
+.me .hp::after {
   transform-origin: left;
-  transition: transform 0.25s;
+}
+.me .hp::after {
+  background: #5fae76;
+}
+#duel.weak .me .hp::after {
+  background: #e2563a;
+}
+#duel.hit .me .hp {
+  animation: hit 0.4s;
+}
+#duel.heal .me .hp {
+  animation: heal 0.8s;
+}
+@keyframes hit {
+  0% {
+    outline: 3px solid #e2563a;
+  }
+}
+@keyframes heal {
+  0% {
+    outline: 3px solid #8fe0a8;
+  }
+}
+/* 힘이 얼마 남지 않으면 화면 가장자리가 붉게 물든다 */
+#duel::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(150, 26, 8, 0.32));
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+#duel.weak::before {
+  opacity: 1;
+}
+body[data-fate='lose'] #duel::before {
+  background: radial-gradient(ellipse at center, transparent 30%, rgba(0, 0, 0, 0.72));
+  opacity: 1;
 }
 #foeend {
+  max-width: calc(100vw - 2 * var(--edge));
+  text-align: center;
   text-shadow: 0 0 8px #07090b;
 }
 @media (pointer: coarse) {
-  #wakefoe kbd {
+  #duel kbd {
     display: none;
   }
 }
 #foeend:empty {
   display: none;
+}
+/* 이기고 진 장면: 단추를 치우고 가운데 아래에 결과만 */
+body[data-fate] :is(.hud, #duel .bars, #foeend) {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.5s;
+}
+body[data-fate] .hud * {
+  pointer-events: none;
+}
+#fate {
+  position: fixed;
+  inset: auto var(--edge) max(9svh, calc(env(safe-area-inset-bottom) + 16px));
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  text-align: center;
+  text-shadow: 0 0 12px #07090b;
+  word-break: keep-all;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.9s,
+    visibility 0s 0.9s;
+}
+#fate.on {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.9s;
+}
+#retry {
+  display: none;
+  height: 44px;
+  margin-top: 8px;
+  padding: 0 26px;
+  border-color: var(--ember);
+}
+body[data-fate='lose'] #retry {
+  display: block;
 }
 
 /* ───────── 네 화면 중 지금 화면만 보인다 */
@@ -1060,6 +1163,9 @@ body[data-lost] #load div {
   }
   #wakefoe {
     height: 40px;
+  }
+  #fatename {
+    font-size: 24px;
   }
   #skip {
     right: max(16px, env(safe-area-inset-right));

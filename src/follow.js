@@ -67,12 +67,18 @@ export function aimCamera(dt, { want, busy, bk, Q, us, sw_, ix, iy }, S, duel) {
     const e = wrap(Math.round(cam.dy / Math.PI) * Math.PI - cam.dy);
     if (Math.abs(e) < 0.75) cam.dy += e * 1.1 * dt * clamp(S.v / WALK.v, 0, 1.6);
   }
-  const foe = !cam.free && !ptr.size && duel?.target(20);
-  if (foe) {
+  const end = !cam.free && !ptr.size && duel?.scene,
+    foe = !cam.free && !ptr.size && (end?.foe ?? duel?.target(20)); // 진 장면에서는 마지막에 때린 석상만 비춘다
+  if (end?.n === 'win') {
+    // 이긴 장면: 앞으로 돌아 나와 낮게 올려다본다
+    cam.dy += wrap(S.head + end.look + 0.04 * end.t - cam.dy) * (1 - Math.exp(-1.6 * dt));
+    cam.dp = damp(cam.dp, -0.08, 1.6, dt);
+    cam.dd = damp(cam.dd, 4.4, 1.6, dt);
+  } else if (foe) {
     // 싸우는 동안에는 주인의 등 뒤에서 석상이 함께 보이게 돈다
     const d = foe.root.position.distanceTo(hero.position),
       side = lerp(0.1, 0.183, smoothstep(camera.aspect, 0.5, 1.3)), // 석상이 화면 가운데에서 비켜서는 각. 좁은 화면일수록 작게
-      to = wrap(duel.bearing() + Math.PI + clamp((side * (cam.dist + d)) / Math.max(d, 1), 0.12, 0.5) - cam.dy);
+      to = wrap(duel.bearing(foe) + Math.PI + clamp((side * (cam.dist + d)) / Math.max(d, 1), 0.12, 0.5) - cam.dy);
     cam.dy += clamp(to * 2.2, -1.9, 1.9) * dt * smoothstep(Math.abs(to), 0.04, 0.35);
   }
   if (bk && !cam.free && !ptr.size && Math.cos(S.head + Math.PI - cam.dy) > 0)
@@ -119,6 +125,7 @@ export function aimCamera(dt, { want, busy, bk, Q, us, sw_, ix, iy }, S, duel) {
     for (const z of [cam.at.z, cam.at.z + ez])
       solids(z, (x, sz, r) => {
         if (r >= 0.6) hide(x, sz, r);
+        else if (Math.hypot(x - cam.at.x - ex, sz - cam.at.z - ez) < 1.8) hide(x, sz, r + 0.25); // 화로는 카메라 코앞에 올 때만
       });
     for (const x of [-4.22, 4.22]) hide(x, TZ - 7.75, 1.75);
   }

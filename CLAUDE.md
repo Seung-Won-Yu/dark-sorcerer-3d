@@ -20,7 +20,7 @@ git config user.email "181206300+Seung-Won-Yu@users.noreply.github.com"
 1. 가지를 만들어 고친다.
 2. `node tools/check.mjs`와 `node tools/play.mjs`를 둘 다 통과시킨다. 뒤의 것은 진짜 Chrome으로 등장부터 싸움까지 해 보며 15초쯤 걸린다.
 3. 커밋하고 가지를 올린다. 제목은 `feat:` `fix:` `perf:` `docs:` `refactor:` `ci:` 뒤에 한국어로 쓴다. GitHub에서 같은 검사가 돈다. 문서만 고쳤으면 화면 검사는 건너뛴다. Mac 서버는 몇 분씩 순서를 기다리기도 한다.
-4. 가지에서 통과한 것을 본 뒤에 `main`에 합친다. `main`에 올라가면 검사 결과와 상관없이 페이지가 바로 배포된다. 공개 주소에서 새 판이 뜨는지 확인한다.
+4. 가지에서 통과한 것을 본 뒤에 `main`에 합친다. 두 검사를 통과하지 않은 커밋은 GitHub가 `main`에 받지 않는다(저장소 설정의 Rules). `main`에 올라가면 페이지가 바로 배포된다. 공개 주소에서 새 판이 뜨는지 확인한다.
 
 코드 모양은 prettier `--print-width 130 --single-quote`에 맞춰져 있다(`src/manifest.js`는 빼고).
 

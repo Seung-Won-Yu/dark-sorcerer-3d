@@ -84,7 +84,7 @@ git config user.email "181206300+Seung-Won-Yu@users.noreply.github.com"
 4. `uvx --with numpy python tools/web/pack_hero.py 폴더 assets/hero.bin`, 이어서 `… assets/hero_s.bin 가볍게`
 5. `python3 tools/web/manifest.py`
 
-그림은 `textures.py`, 성은 `pack_scene.py`, 석상은 `step6_foe.*`, 소리는 `step4`·`step5`·`step7`·`step8`이 만든다. 쓰는 법은 파일 첫머리에 있다.
+그림은 `textures.py`, 성은 `pack_scene.py`, 석상은 `step6_foe.*`, 소리는 `step4`·`step5`·`step7`·`step8`이 만든다. 쓰는 법은 파일 첫머리에 있다. `pack_scene.py`가 만드는 `throne.bin`에는 옛 석상이 붙박이로 서 있으므로, 이어서 `step6_foe.mjs`로 떼어 내야 지금 것과 같아진다.
 
 ## 아직 못 한 것
 

@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+concurrency: # 같은 가지에 새로 올리면 앞의 검사는 멈춘다
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     name: 코드와 자료

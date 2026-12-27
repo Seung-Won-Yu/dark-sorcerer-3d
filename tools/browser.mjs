@@ -143,6 +143,8 @@ export async function launch({
       screenWidth: width,
       screenHeight: height,
     });
+    // 서버로 쓰는 컴퓨터는 움직임 줄이기가 켜져 있기도 하다
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
     if (phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     return { send, run, until, open, click, shot, errors, close };
   } catch (e) {

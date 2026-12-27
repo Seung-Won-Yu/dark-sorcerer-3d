@@ -183,6 +183,13 @@ const TESTS = {
     await b.click('#again');
     await b.until(back, '눌러서 다시 열기', 60e3);
     b.errors.length = 0; // 화면이 멈출 때 브라우저가 남기는 경고
+    // 느린 기기에서 받아 둔 코드로 다시 열 때 순서가 꼬이지 않는가
+    await b.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+    for (let i = 0; i < 6; i++) {
+      await b.send('Page.reload');
+      await wait(900);
+      must(!b.errors.length, `새로고침하면 열리지 않는다: ${b.errors[0]}`);
+    }
   },
 
   async 휴대폰(b, site) {

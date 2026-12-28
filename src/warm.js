@@ -1,8 +1,9 @@
 // 그래픽 준비: 처음 쓰는 재질은 만드는 데만 몇 초가 걸린다. 자료를 받는 동안 미리 만들고 한 번씩 그려 보아 그 기다림을 숨긴다.
 // 아직 오지 않은 형태는 같은 방식으로 적힌 삼각형 하나(대역)로 대신한다
 import * as THREE from 'three';
+import { breathe } from './base.js';
 
-const nap = () => new Promise((r) => setTimeout(r, 4));
+const nap = () => (document.hidden ? breathe() : new Promise((r) => setTimeout(r, 4)));
 /** f가 그리는 것을 그리지 않고, 거기 쓰이는 프로그램만 한꺼번에 만들기 시작한다. (lib/의 three.js r188 내부 순서에 맞췄다) */
 function dry(renderer, f, skip) {
   const { render } = renderer;
@@ -119,3 +120,17 @@ export function reflections(renderer, width, height) {
     },
   };
 }
+/** 첫 화면(index.html)이 실제로 보일 때까지. 그 전에 준비를 시작하면 그래픽카드가 바빠져 첫 화면이 0.4초쯤 늦게 뜬다 */
+export const painted = () =>
+  new Promise((ok) => {
+    if (document.hidden) return ok(); // 가려진 창은 그리지 않는다
+    setTimeout(ok, 400);
+    try {
+      new PerformanceObserver((_, me) => {
+        me.disconnect();
+        ok();
+      }).observe({ type: 'paint', buffered: true });
+    } catch {
+      ok();
+    }
+  });

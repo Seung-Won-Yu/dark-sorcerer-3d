@@ -24,7 +24,7 @@ import { Storm } from './storm.js';
 import { Statues, AT } from './statue.js';
 import { foeDoubles, Rubble } from './foe.js';
 import { Duel } from './duel.js';
-import { rehearse, reflections, settled } from './warm.js';
+import { painted, rehearse, reflections, settled } from './warm.js';
 import { Seams, setLeak } from './seam.js';
 import { Ravens, gust, windU } from './life.js';
 import { unpackHero, unpackMore, unpackRoom, unpackFoe } from './pack.js';
@@ -1404,6 +1404,7 @@ async function load() {
     envFile = unzip('env.bin').then(unpackEnv),
     rest = Promise.all([unpackRoom(flow('hall.bin')), unpackRoom(flow('throne.bin')), unpackFoe(flow('foe.bin')), textured()]);
   rest.catch(() => {}); // 아래에서 기다릴 때 알린다
+  await painted();
   // 받는 동안: 형태가 없어도 되는 것을 모두 세우고, 그래픽카드가 할 준비를 끝내 둔다
   const sky = reflections(renderer, 512, 256),
     clothes = wardrobe(tx),

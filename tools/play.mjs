@@ -261,6 +261,22 @@ const TESTS = {
     }
   },
 
+  /** 뒤쪽 탭에서 열기. 브라우저가 타이머를 1초에 한 번으로 늦추므로, 여는 길에 타이머로 쉬는 곳이 많으면 몇십 초가 걸린다 */
+  async 뒤쪽탭(b, site) {
+    await b.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: `Object.defineProperty(document, 'hidden', { get: () => !window.shown });
+        window.naps = 0;
+        { const real = setTimeout; window.setTimeout = (f, ms, ...a) => { if (!window.shown) naps++; return real(f, ms, ...a); }; }`,
+    });
+    await b.open(site.url + '#play');
+    const naps = await b.run('naps');
+    must(naps < 8, `여는 동안 타이머로 ${naps}번 쉰다. src/base.js의 breathe를 쓴다`);
+    await b.run('window.shown = true; document.dispatchEvent(new Event("visibilitychange"))');
+    await b.run(KIT);
+    await b.run('go(1)');
+    await seen(b, '뒤쪽 탭에서 연 뒤');
+  },
+
   async 휴대폰(b, site) {
     await enter(b, site.url + '#play');
     must(site.seen.includes('assets/hero_s.bin') && !site.seen.includes('assets/hero.bin'), '휴대폰이 무거운 캐릭터를 받는다');

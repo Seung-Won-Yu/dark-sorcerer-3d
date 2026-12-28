@@ -13,3 +13,17 @@ export const { clamp, lerp, smoothstep, damp } = THREE.MathUtils,
 export const $ = (id) => document.getElementById(id),
   V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 export const lessMotion = matchMedia('(prefers-reduced-motion: reduce)'); // 움직임 줄이기를 켠 사람에게는 화면을 흔들지 않는다
+/**
+ * 긴 일을 하는 사이에 한 차례 쉬어 화면과 진행 막대가 멈추지 않게 한다. 가려진 창이나 뒤쪽 탭에서는 브라우저가
+ * setTimeout을 1초에 한 번으로 늦춰, 그대로 쓰면 여는 데 30초가 넘게 걸린다. 그때는 늦춰지지 않는 길로 쉰다
+ */
+export const breathe = () =>
+  new Promise((ok) => {
+    if (!globalThis.document?.hidden) return setTimeout(ok);
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      ok();
+    };
+    port2.postMessage(0);
+  });

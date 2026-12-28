@@ -1,14 +1,16 @@
-"""Blender에서 내보낸 character.glb와 clips.json을 웹 전용 파일 하나로 압축한다.
+"""Blender에서 내보낸 character.glb와 clips.json을 줄여 묶음 하나로 만든다. 이어서 split_hero.mjs가 웹이 받는 두 파일로 나눈다.
 
-uvx --with numpy python tools/web/pack_hero.py 내보낸폴더 assets/hero.bin
-uvx --with numpy python tools/web/pack_hero.py 내보낸폴더 assets/hero_s.bin 가볍게     휴대폰용: 면과 천 모양을 줄인다
+uvx --with numpy python tools/web/pack_hero.py 내보낸폴더 임시폴더/hero.bin
+uvx --with numpy python tools/web/pack_hero.py 내보낸폴더 임시폴더/hero_s.bin 가볍게     휴대폰용: 면과 천 모양을 줄인다
+node tools/web/split_hero.mjs 임시폴더/hero.bin assets/hero
+node tools/web/split_hero.mjs 임시폴더/hero_s.bin assets/hero_s
 
 줄이는 방법
 - 점마다 적힌 값은 먼저 풀린 이웃 점들의 평균과 다른 만큼만 적는다.
 - 천이 흔들리는 모양은 실제로 쓰이는 세기를 보고 오차가 0.25 mm를 넘지 않는 선에서 성글게 적는다.
 - 천의 빛 방향은 적지 않는다. 화면에서 매번 새로 계산한다.
 - 동작은 앞 두 장면으로 어림한 값과 다른 만큼만 적는다.
-푸는 쪽은 src/pack.js 이다.
+푸는 쪽은 split_hero.mjs의 앞부분이다.
 """
 import gzip
 import json

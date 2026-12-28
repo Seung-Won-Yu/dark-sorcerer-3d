@@ -1,6 +1,7 @@
 // 웹 전용으로 압축한 캐릭터를 받는 대로 푼다. 적는 쪽은 tools/web/split_hero.mjs
 // assets/hero.bin에 화면을 여는 데 필요한 것이, hero_more.bin에 자잘한 천 모양이 들었다(휴대폰은 hero_s.bin, hero_s_more.bin)
 import * as THREE from 'three';
+import { breathe } from './base.js';
 import { Reader, unwalk, parents, restore, guessNormals, guessTangents } from './codec.js';
 
 function octa(x, y, m, out, o) {
@@ -17,7 +18,6 @@ function octa(x, y, m, out, o) {
   out[o + 1] = Math.round(y * l);
   out[o + 2] = Math.round(z * l);
 }
-const breathe = () => new Promise((r) => setTimeout(r)); // 푸는 동안 화면과 진행 막대가 멈추지 않게 한 번씩 쉰다
 /** 지금까지 나온 가장 큰 번호에서 얼마나 뒤인지로 적힌 번호들 */
 function highWater(a) {
   let top = 0;

@@ -81,6 +81,21 @@ check('자료 목록', (no) => {
     if (String(kept[k]) !== String(now[k])) no(`${k}가 다르다. python3 tools/web/manifest.py 를 돌린다`);
 });
 
+check('화면을 여는 데 받는 양', (no) => {
+  // 늘리면 그만큼 늦게 열린다. 꼭 늘려야 하면 여는 시간을 다시 재고 여기 숫자도 고친다
+  const files = Object.fromEntries(list('assets').map((p) => [p.slice('assets/'.length), readFileSync(join(root, p)).length])),
+    small = (k) => k.replace(/^tex\/(?!s\/)/, 'tex/s/'),
+    later = (k) => /^(sound|tex\/hi)\/|_more\.bin$/.test(k) || (small(k) !== k && small(k) in files); // 작은 그림이 있으면 그것으로 먼저 연다
+  for (const [who, skip, most] of [
+    ['PC', 'hero_s.bin', 5.3],
+    ['휴대폰', 'hero.bin', 3.9],
+  ]) {
+    let sum = 0;
+    for (const k in files) if (k !== skip && !later(k)) sum += files[k] / 1e6;
+    if (sum > most) no(`${who} ${sum.toFixed(2)} MB. ${most} MB를 넘지 않게 한다`);
+  }
+});
+
 check('소리 목록', (no) => {
   // 없는 소리는 오류 없이 조용히 넘어가므로 여기서 맞춰 본다
   const index = JSON.parse(read('assets/sound/index.json')),

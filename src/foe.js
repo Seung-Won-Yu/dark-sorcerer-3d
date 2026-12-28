@@ -1,5 +1,5 @@
 // 왕좌 양옆 석상: 잠들어 서 있다가 깨어나 받침에서 내려와 싸우고, 금이 가다 조각나 무너진다.
-// 몸은 주인의 형상을 돌로 깎은 것이라 뼈대와 동작을 함께 쓴다. 자료는 tools/web/step6_foe.*가 만든다
+// 몸은 주인의 형상을 돌로 깎은 것이라 뼈대와 동작을 함께 쓴다. 자료는 tools/web/step6_foe.*가 만들고 src/pack.js가 푼다
 import * as THREE from 'three';
 import { Motion } from './motion.js';
 import { WITCH, magicU } from './magic.js';
@@ -25,62 +25,6 @@ const ACTS = {
   겨누기: { rate: 0.75, hit: [1.033], reach: [17, 0.35], end: 1.95, far: true },
 };
 
-/** foe.bin을 푼다. 묶는 쪽은 tools/web/step6_foe.py */
-export function unpackFoe(buf) {
-  const len = new DataView(buf).getUint32(0, true),
-    J = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, len))),
-    B = new Uint8Array(buf, 4 + len),
-    n = J.points,
-    m = J.faces * 3,
-    p = new Float32Array(n * 3),
-    ix = new Uint16Array(m);
-  let o = 0;
-  for (let c = 0; c < 3; c++)
-    for (let i = 0, v = 0; i < n; i++) {
-      const k = c * n + i,
-        z = B[k] | (B[k + 3 * n] << 8);
-      v += (z >>> 1) ^ -(z & 1);
-      p[i * 3 + c] = J.min[c] + v * J.step;
-    }
-  o += 6 * n;
-  for (let i = 0, top = -1; i < m; i++) {
-    const v = top + 1 - (B[o + i] | (B[o + m + i] << 8));
-    ix[i] = v;
-    if (v > top) top = v;
-  }
-  o += 2 * m;
-  const take = (size, Type = Uint8Array) => {
-    const a = new Type(n * size);
-    for (let c = 0; c < size; c++) for (let i = 0; i < n; i++) a[i * size + c] = B[o++];
-    return a;
-  };
-  const at = (a, size, norm = false) => new THREE.BufferAttribute(a, size, norm),
-    base = {
-      position: at(p, 3),
-      normal: at(take(3, Int8Array), 3, true),
-      skinIndex: at(take(4), 4),
-      skinWeight: at(take(4), 4, true),
-      aAo: at(take(1), 1, true),
-      aPiece: at(take(1), 1),
-      aEdge: at(take(1), 1, true),
-    },
-    geometry = [0, 1].map(() => {
-      const g = new THREE.BufferGeometry();
-      for (const k in base) g.setAttribute(k, base[k]);
-      g.setAttribute('aLit', at(take(3), 3, true)); // 받침에 서 있을 때의 구운 빛은 양쪽이 다르다
-      g.setIndex(at(ix, 1));
-      return g;
-    });
-  return {
-    geometry,
-    seeds: J.seeds.map((s) => V3(...s)),
-    main: J.bones,
-    loose: J.loose,
-    flat: J.flat.map((s) => V3(...s)),
-    thin: J.thin,
-  };
-}
-
 // ───────── 돌 재질: 잠들어 있을 때는 구운 빛 그대로, 깨어나면 방의 불빛을 받는다
 const VERT = (n) => `#include <common>
 attribute float aAo, aPiece, aEdge; attribute vec3 aLit; uniform vec4 uPq[${n}], uPt[${n}]; varying vec3 vRp, vRn, vLit, vWq, vWn, vK;
@@ -91,9 +35,9 @@ const FRAG = `#include <common>
 varying vec3 vRp, vRn, vLit, vWq, vWn, vK; uniform sampler2D uTx; uniform vec4 uFace; uniform vec3 uTint; uniform float uWake, uHeat; ${WITCH} ${STORM}
 vec4 tri(vec3 p, float s){ vec3 n = abs(vRn), x = dFdx(p)*s, y = dFdy(p)*s; p *= s; return n.z >= n.x && n.z >= n.y ? textureGrad(uTx, p.xy, x.xy, y.xy) : n.x >= n.y ? textureGrad(uTx, p.zy, x.zy, y.zy) : textureGrad(uTx, p.xz, x.xz, y.xz); }
 vec3 eyeLight(){ vec3 d = vWq-uFace.xyz; return uTint*uFace.w*exp(-dot(d, d)*26.); }
-vec3 asleep(float n){ vec3 c = pow(vLit, vec3(3.5))*6.8*(.30+1.4*n*n+.35*n)+vec3(.0040, .0062, .0088)*(.45+1.1*n); c = witch(c)*dawn(vWq.z);
-  if(uSky.x > .003){ vec3 N = normalize(vWn)*(gl_FrontFacing ? 1. : -1.); float k = dot(N, uSkyL); if(k > .02) k *= panes(vWq+N*.03, uSkyL, .09); c += pow(vLit, vec3(1.6))*(.7+.6*n)*SKYC*uSky.x*(.20+5.5*max(k, 0.)); }
-  return c+pow(vLit, vec3(1.4))*eyeLight()*.9; }`;
+vec3 asleep(float n){ vec3 lit = max(vLit, 0.); vec3 c = pow(lit, vec3(3.5))*6.8*(.30+1.4*n*n+.35*n)+vec3(.0040, .0062, .0088)*(.45+1.1*n); c = witch(c)*dawn(vWq.z);
+  if(uSky.x > .003){ vec3 N = normalize(vWn)*(gl_FrontFacing ? 1. : -1.); float k = dot(N, uSkyL); if(k > .02) k *= panes(vWq+N*.03, uSkyL, .09); c += pow(lit, vec3(1.6))*(.7+.6*n)*SKYC*uSky.x*(.20+5.5*max(k, 0.)); }
+  return c+pow(lit, vec3(1.4))*eyeLight()*.9; }`;
 const GRAIN = `vec4 ga = tri(vRp, 1.9), gb = tri(vRp, 6.5); float gn = ga.g*.5+gb.g*.3+gb.a*.2;`;
 function materials(pieces, uniforms) {
   const wire = (m, key, frag) => {
@@ -146,7 +90,7 @@ function materials(pieces, uniforms) {
   return { sleep, awake };
 }
 
-/** 자료를 받는 동안 돌 재질을 미리 준비할 대역(body.js의 bodyDoubles와 같다). 조각의 수가 foe.bin과 같아야 그대로 쓴다 */
+/** 자료를 받는 동안 돌 재질을 미리 준비할 대역(body.js의 bodyDoubles와 같다). 조각의 수가 자료와 같아야 그대로 쓴다 */
 export function foeDoubles(pieces = 36) {
   const g = triangle({
       ...{

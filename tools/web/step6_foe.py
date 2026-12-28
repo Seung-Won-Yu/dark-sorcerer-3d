@@ -1,7 +1,8 @@
-"""석상 만들기 2/2: step6_foe.mjs가 꺼낸 모양을 줄이고, 조각으로 나누고, 그늘과 구운 빛을 점마다 적어 assets/foe.bin으로 묶는다.
+"""석상 만들기 2/2: step6_foe.mjs가 꺼낸 모양을 줄이고, 조각으로 나누고, 그늘과 구운 빛을 점마다 적어 임시폴더/foe.bin으로 묶는다.
 
 ffmpeg -i assets/tex/throne_lit.avif 임시폴더/lit.png
-Blender -b --factory-startup -P tools/web/step6_foe.py -- 임시폴더 assets/foe.bin
+Blender -b --factory-startup -P tools/web/step6_foe.py -- 임시폴더 임시폴더/foe.bin
+node tools/web/pack_room.mjs 임시폴더 assets
 python3 tools/web/manifest.py
 """
 import gzip

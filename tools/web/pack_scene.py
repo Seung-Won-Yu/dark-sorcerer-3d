@@ -1,4 +1,5 @@
 """성·왕좌 모델과 반사용 배경, 소리를 웹용으로 압축해 assets/에 넣는다.
+성과 왕좌는 원본폴더에 hall.bin, throne.bin으로 두므로, 이어서 step6_foe.*와 pack_room.mjs로 assets/에 줄여 적는다.
 
 uvx --with numpy --with pillow python tools/web/pack_scene.py 원본폴더 assets
 
@@ -22,14 +23,14 @@ missing = [p for p in ["hall.glb", "throne.glb", "env.hdr", "sound.json"] + [f"s
 assert not missing, f"{src}에 없는 것: {', '.join(missing)}"  # 반만 덮어쓴 채로 멈추지 않게 먼저 본다
 
 
-def save(name, data):
+def save(name, data, out=out):
     body = gzip.compress(data, 9, mtime=0)
     open(f"{out}/{name}", "wb").write(body)
     print(name, f"{len(data) / 1e6:.2f} → {len(body) / 1e6:.2f} MB")
 
 
 def planes(b):
-    """glb 안의 숫자들을 바이트 자리끼리 모은다. 푸는 쪽은 src/assets.js의 unplane"""
+    """glb 안의 숫자들을 바이트 자리끼리 모은다. 푸는 쪽은 pack.mjs의 unplane"""
     n = struct.unpack("<I", b[12:16])[0]
     j = json.loads(b[20 : 20 + n])
     body = bytearray(b[28 + n :])
@@ -70,7 +71,7 @@ def rgbe(path):
 
 
 for n in ("hall", "throne"):
-    save(n + ".bin", planes(open(f"{src}/{n}.glb", "rb").read()))
+    save(n + ".bin", planes(open(f"{src}/{n}.glb", "rb").read()), src)
 # 반사용 배경은 흐리게 번진 채로만 쓰여서, 밝기를 로그로 눌러 색마다 10비트면 충분하다
 im = rgbe(src + "/env.hdr").astype(np.float64)
 lin = im[..., :3] * np.exp2(im[..., 3:] - 136)

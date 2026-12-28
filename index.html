@@ -40,7 +40,6 @@
     <link rel="modulepreload" href="./lib/three.core.js" />
     <link rel="modulepreload" href="./lib/three.module.js" />
     <link rel="modulepreload" href="./src/main.js" />
-    <link rel="modulepreload" href="./lib/jsm/loaders/GLTFLoader.js" />
     <link rel="modulepreload" href="./lib/jsm/postprocessing/EffectComposer.js" />
     <link rel="modulepreload" href="./lib/jsm/postprocessing/MaskPass.js" />
     <link rel="modulepreload" href="./lib/jsm/postprocessing/OutputPass.js" />
@@ -52,7 +51,6 @@
     <link rel="modulepreload" href="./lib/jsm/shaders/LuminosityHighPassShader.js" />
     <link rel="modulepreload" href="./lib/jsm/shaders/OutputShader.js" />
     <link rel="modulepreload" href="./lib/jsm/utils/BufferGeometryUtils.js" />
-    <link rel="modulepreload" href="./lib/jsm/utils/SkeletonUtils.js" />
     <link rel="modulepreload" href="./src/assets.js" />
     <link rel="modulepreload" href="./src/base.js" />
     <link rel="modulepreload" href="./src/body.js" />
@@ -60,6 +58,7 @@
     <link rel="modulepreload" href="./src/cloth.js" />
     <link rel="modulepreload" href="./src/codec.js" />
     <link rel="modulepreload" href="./src/duel.js" />
+    <link rel="modulepreload" href="./src/early.js" />
     <link rel="modulepreload" href="./src/flame.js" />
     <link rel="modulepreload" href="./src/floor.js" />
     <link rel="modulepreload" href="./src/foe.js" />
@@ -90,6 +89,8 @@
     <link rel="modulepreload" href="./src/storm.js" />
     <link rel="modulepreload" href="./src/views.js" />
     <link rel="modulepreload" href="./src/warm.js" />
+    <!-- 코드가 다 돌기 전에 큰 자료부터 부른다 -->
+    <script type="module" async src="./src/early.js"></script>
     <link rel="stylesheet" href="./src/style.css" />
   </head>
   <body data-view="show" data-show="intro">

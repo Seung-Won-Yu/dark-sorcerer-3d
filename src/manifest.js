@@ -1,9 +1,9 @@
 // tools/web/manifest.py가 만든다. [크기, 내용 지문]
 export const files = {
   "env.bin": [267777, "9335cdc0"],
-  "foe.bin": [442351, "687014ad"],
+  "foe.bin": [268966, "c8179553"],
   "gate.webp": [1668, "9fa0ada9"],
-  "hall.bin": [436402, "b841b327"],
+  "hall.bin": [165240, "3607104b"],
   "hero.bin": [3114962, "7d0b1812"],
   "hero_more.bin": [2744942, "da692825"],
   "hero_s.bin": [1721332, "ad0c520b"],
@@ -92,5 +92,5 @@ export const files = {
   "tex/win_L.avif": [45560, "495be18b"],
   "tex/win_R.avif": [61173, "1f080811"],
   "tex/win_big.avif": [63213, "174dbd8c"],
-  "throne.bin": [376461, "73e5210f"],
+  "throne.bin": [132611, "2ab373dc"],
 };

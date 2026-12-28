@@ -18,7 +18,8 @@ for d, _, names in os.walk(root + "/assets"):
 lines = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v)}" for k, v in sorted(found.items()))
 open(root + "/src/manifest.js", "w").write("// tools/web/manifest.py가 만든다. [크기, 내용 지문]\nexport const files = {\n" + lines + ",\n};\n")
 size = lambda pick: round(sum(v[0] for k, v in found.items() if pick(k)) / 1e6, 2)
-later = lambda k: k.startswith(("sound/", "tex/hi/"))  # 화면이 뜬 뒤에 받는 것
-light = {k.replace("tex/s/", "tex/") for k in found if k.startswith("tex/s/")} | {"hero.bin"}  # 휴대폰은 작은 판으로 바꿔 받는 것
+later = lambda k: k.startswith(("sound/", "tex/hi/")) or k.endswith("_more.bin")  # 화면이 뜬 뒤에 받는 것
+big = {k.replace("tex/s/", "tex/") for k in found if k.startswith("tex/s/")}  # 작은 그림으로 먼저 열고 나중에 바꾸는 것
+opening = lambda skip: size(lambda k: not later(k) and k not in big and k != skip)
 print(len(found), "개", size(lambda k: True), "MB")
-print("화면이 뜰 때까지(코드 빼고) PC", size(lambda k: not later(k) and k != "hero_s.bin" and not k.startswith("tex/s/")), "MB, 휴대폰", size(lambda k: not later(k) and k not in light), "MB")
+print("화면이 뜰 때까지(코드 빼고) PC", opening("hero_s.bin"), "MB, 휴대폰", opening("hero.bin"), "MB")

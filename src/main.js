@@ -1,6 +1,5 @@
 // 조립하는 곳: 자료를 받아 성과 인물을 세우고, 누른 키와 단추를 동작·마법·소리로 잇는다
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { $, V3, WALK, RUN, BACK, TZ, BAY, HALF, clamp, lerp, smoothstep, damp, wrap, lessMotion } from './base.js';
 import * as screen from './screen.js';
 import { view, renderer, scene, camera, hero, composer, mirror, film, blends, draw, resize, lens, lensTo } from './screen.js';
@@ -28,13 +27,13 @@ import { Duel } from './duel.js';
 import { rehearse, reflections, settled } from './warm.js';
 import { Seams, setLeak } from './seam.js';
 import { Ravens, gust, windU } from './life.js';
-import { unpackHero, unpackMore } from './pack.js';
+import { unpackHero, unpackMore, unpackRoom, unpackFoe } from './pack.js';
 import { Motion } from './motion.js';
 import { setupHud } from './hud.js';
 import { setupPhoto } from './photo.js';
 import { t, either } from './lang.js';
 import { guard, lastPlace } from './revive.js';
-import { bytes, unzip, flow, unplane, unpackEnv, texture, textured, sharpen, onProgress, isSmall } from './assets.js';
+import { bytes, unzip, flow, unpackEnv, texture, textured, sharpen, onProgress, isSmall } from './assets.js';
 
 /** 번개는 화면에 보이는 창 너머에 치고, 창으로 드는 빛과 그림자는 달빛과 같은 쪽에서 온다 */
 const storm = new Storm({
@@ -1366,10 +1365,10 @@ function thud(i, power) {
 const dur = (n) => motion.dur(n);
 let butt = () => tip;
 
+let made = 0; // 받는 동안 미리 만들어 둔 재질 프로그램의 마지막 번호
 // ───────── 준비
 async function load() {
-  const gl = (n) => unzip(n).then((b) => new Promise((ok, no) => new GLTFLoader().parse(unplane(b), '', ok, no))),
-    T = texture,
+  const T = texture,
     R = { flip: true, repeat: true };
   // 진행 막대: 받은 만큼과 그래픽 준비가 끝난 만큼 가운데 더딘 쪽
   let got = 0,
@@ -1403,7 +1402,7 @@ async function load() {
   ];
   const heroFile = flow(isSmall ? 'hero_s.bin' : 'hero.bin'),
     envFile = unzip('env.bin').then(unpackEnv),
-    rest = Promise.all([gl('hall.bin'), gl('throne.bin'), unzip('foe.bin'), textured()]);
+    rest = Promise.all([unpackRoom(flow('hall.bin')), unpackRoom(flow('throne.bin')), unpackFoe(flow('foe.bin')), textured()]);
   rest.catch(() => {}); // 아래에서 기다릴 때 알린다
   // 받는 동안: 형태가 없어도 되는 것을 모두 세우고, 그래픽카드가 할 준비를 끝내 둔다
   const sky = reflections(renderer, 512, 256),
@@ -1511,7 +1510,7 @@ async function load() {
     });
   }
   hero.position.set(0, 0, -11);
-  const [walls, throne, foeBin] = await rest;
+  const [walls, throne, stone] = await rest;
   hall.fill(walls, throne);
   const say = (n, o) => sound.play(n, o);
   duel = new Duel(
@@ -1554,11 +1553,13 @@ async function load() {
         cam.free = 0;
       },
     },
-    foeBin,
+    stone,
   );
   for (const f of duel.foes) f.root.visible = false;
   const env = await envFile;
+  if (gate && !thrifty && sound.music) opening(); // 화면을 여는 자료가 다 온 뒤에. 남은 준비를 하는 동안 도착한다
   await warmed;
+  made = Math.max(...renderer.info.programs.map((p) => p.id));
   // 준비가 끝났으니 대역을 치우고 진짜를 보인다
   scene.remove(doubles);
   blends.splice(blends.indexOf(cloth), 1);
@@ -1676,6 +1677,8 @@ function comeBack() {
   cam.at.set(x, 1.12, z);
 }
 window.demo = {
+  /** 준비를 마친 뒤에 새로 만들어진 재질 프로그램의 수. 0이 아니면 그것을 처음 그릴 때 화면이 멈칫한다 */
+  unready: () => renderer.info.programs.filter((p) => p.id > made).length,
   THREE,
   views: () => views,
   photo: () => photo,
@@ -1769,7 +1772,6 @@ async function letIn() {
 }
 const calm = () => !document.hidden && S.v < 0.05 && !S.att && !ptr.size;
 const opening = () => Promise.all([track('entrance'), effect('등장말')]);
-if (gate && !thrifty && sound.music) opening();
 load()
   .then((more) => {
     comeBack();

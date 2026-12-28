@@ -51,8 +51,7 @@ export function placeBays(z) {
 export function buildHall(tx) {
   const [lit, wl, wr, fc, fr, fnm, fli, tlit, elit, efl, wbig] = tx;
   const blank = triangle({ position: [Float32Array, 3], uv: [Float32Array, 2] }),
-    walls = [],
-    seat = [];
+    walls = [];
   markFlags(blank);
   const NOISE = `#include <common>
     float wh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1)))*43758.5453); } float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(wh(i), wh(i+vec2(1, 0)), f.x), mix(wh(i+vec2(0, 1)), wh(i+vec2(1, 1)), f.x), f.y); } varying vec3 vWq; uniform vec3 uHero; ${WITCH} ${STORM}`;
@@ -76,7 +75,9 @@ export function buildHall(tx) {
         );
       s.fragmentShader = s.fragmentShader.replace('#include <common>', NOISE).replace(
         '#include <map_fragment>',
-        `{ vec4 t = texture2D(map, vMapUv); vec2 g = vMapUv*900.; float n = wn(g)*.5+wn(g*2.3)*.3+wn(g*5.1)*.2; vec3 c = pow(t.rgb, vec3(3.5))*4.*${gain.toFixed(2)}*(.72+.56*n)+vec3(.0050, .0078, .0110)*${amb.toFixed(2)}*(.45+1.1*n);
+        // 삼각형 끝에 걸친 점은 면 밖의 값을 이어서 셈하므로, 거리가 0을 지나면 잘못된 수가 나와 반사를 검게 물들인다
+        `if(gl_FragCoord.w < 1e-3) discard;
+    { vec4 t = texture2D(map, vMapUv); vec2 g = vMapUv*900.; float n = wn(g)*.5+wn(g*2.3)*.3+wn(g*5.1)*.2; vec3 c = pow(t.rgb, vec3(3.5))*4.*${gain.toFixed(2)}*(.72+.56*n)+vec3(.0050, .0078, .0110)*${amb.toFixed(2)}*(.45+1.1*n);
     ${floorLevel ? 'if(vWq.y < .8 && uHero.y > .01){ vec2 d = vWq.xz-uHero.xz; c *= 1.-.62*exp(-dot(d, d)*4.5); }' : ''} c = witch(c)*dawn(vWq.z);
     if(uSky.x > .003){ vec3 N = cross(dFdx(vWq), dFdy(vWq)); N *= sign(dot(N, cameraPosition-vWq))/max(length(N), 1e-9); float k = dot(N, uSkyL); if(k > .02) k *= panes(vWq+N*.03, uSkyL, .09); c += pow(t.rgb, vec3(1.6))*(.7+.6*n)*SKYC*uSky.x*(.20+5.5*max(k, 0.)); }
     diffuseColor = vec4(c, t.a); }`,
@@ -95,8 +96,8 @@ export function buildHall(tx) {
     m.frustumCulled = false;
     bays.push([m, false]);
     walls.push(m, still(new THREE.Mesh(blank, stone(elit, 2.4, 0, 1, true))));
-    seat.push(still(new THREE.Mesh(blank, stone(tlit, 1.7, 1, 0.8))));
   }
+  const seat = still(new THREE.Mesh(blank, stone(tlit, 1.7, 1, 0.8)));
   {
     const m = skyGlass(wbig);
     panes.push([m, 2.6]);
@@ -167,17 +168,11 @@ export function buildHall(tx) {
   ground(TZ - 12, TZ + 10, efl, (x, z) => [(x + 8.6) / 17.2, (TZ - z + 10) / 22]);
   return {
     flames,
-    /** 받아 온 벽과 왕좌(GLTF)를 넣는다 */
+    /** 받아 온 벽과 왕좌의 형태를 넣는다 */
     fill(hall, throne) {
-      for (const [from, list] of [
-        [hall, walls],
-        [throne, seat],
-      ])
-        from.scene.traverse((o) => {
-          if (!o.isMesh) return;
-          if (list === walls) markFlags(o.geometry);
-          for (const m of list) m.geometry = o.geometry;
-        });
+      markFlags(hall);
+      for (const m of walls) m.geometry = hall;
+      seat.geometry = throne;
     },
   };
 }

@@ -34,6 +34,13 @@ const KIT = `(() => {
     if (!whole(demo.cape.off)) return '망토';
     return '';
   };
+  // 바닥에 비치는 그림에 깨진 수가 하나라도 섞이면 번지면서 검은 얼룩이 된다
+  window.stained = () => {
+    const { target: t } = demo.mirror, a = new Uint16Array(t.width * t.height * 4);
+    demo.render();
+    demo.renderer.readRenderTargetPixels(t, 0, 0, t.width, t.height, a);
+    return a.some((v) => (v & 0x7c00) === 0x7c00);
+  };
   window.go = (s, stop) => {
     for (let i = 0; i < s * 60; i++) {
       tick(1 / 60);
@@ -53,6 +60,11 @@ const KIT = `(() => {
   };
   return 1;
 })()`;
+/** 받는 동안 대역으로 준비한 재질이 진짜와 맞는가. 어긋나면 처음 그릴 때 화면이 멈칫한다(src/warm.js) */
+async function smooth(b, where) {
+  const n = await b.run('demo.unready()');
+  must(!n, `${where}: 미리 준비하지 못한 재질이 ${n}가지 있다`);
+}
 /** 화면이 까맣거나 하얗거나 밋밋하지 않은가 */
 async function seen(b, where) {
   const { mean, spread, white } = await b.run('look()');
@@ -64,6 +76,7 @@ async function seen(b, where) {
 const enter = async (b, url) => {
   await b.open(url);
   await b.run(KIT);
+  await smooth(b, '여는 순간');
 };
 
 const TESTS = {
@@ -128,6 +141,18 @@ const TESTS = {
       return [on, chin, S.sit];
     })()`);
     must(seat[0] === 'on' && seat[1] && !seat[2], `왕좌에 앉고 일어서기: ${JSON.stringify(seat)}`);
+    const stains = await b.run(`(() => {
+      const { hero, cam } = demo;
+      let n = 0;
+      hero.position.set(0, 0, -4);
+      for (let i = 0; i < 24; i++) {
+        cam.yaw += 0.27; cam.pitch = 0.05 + 0.06 * (i % 5); hero.position.z -= 0.8; go(1 / 30);
+        n += stained();
+      }
+      return n;
+    })()`);
+    must(!stains, `바닥에 비치는 그림이 24곳 가운데 ${stains}곳에서 깨진다`);
+    await smooth(b, '동작을 마친 뒤');
   },
 
   async 싸움(b, site) {
@@ -403,7 +428,7 @@ const queue = names.length ? names : Object.keys(TESTS),
   results = [];
 await Promise.all(
   Array.from({ length: TOGETHER }, async () => {
-    for (let n; (n = queue.shift()); ) results.push(await test(n));
+    for (let n; (n = queue.shift());) results.push(await test(n));
   }),
 );
 const failed = results.filter((ok) => !ok).length;

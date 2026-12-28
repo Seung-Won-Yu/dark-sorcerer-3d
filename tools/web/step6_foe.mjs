@@ -1,7 +1,7 @@
 // 석상 만들기 1/2: 공개된 자료에서 돌로 깎을 모양과, 왕좌 칸에 붙박이로 서 있던 옛 석상을 꺼낸다.
-// 옛 석상은 구운 빛을 옮겨 오는 데 쓰고, 왕좌 칸에서는 떼어 낸다. 이어서 step6_foe.py를 돌린다.
+// 옛 석상은 구운 빛을 옮겨 오는 데 쓰고, 왕좌 칸에서는 떼어 낸다. 이어서 step6_foe.py와 pack_room.mjs를 돌린다.
 //   git show 7dbbcd8:assets/throne.bin > 임시폴더/throne_old.bin
-//   (pack_scene.py로 왕좌 칸을 새로 만들었으면 위 줄 대신: cp assets/throne.bin 임시폴더/throne_old.bin)
+//   (pack_scene.py로 왕좌 칸을 새로 만들었으면 위 줄 대신 그 throne.bin을 임시폴더/throne_old.bin으로)
 //   node tools/web/step6_foe.mjs 임시폴더
 import { register } from 'node:module';
 import { gunzipSync, gzipSync } from 'node:zlib';
@@ -23,16 +23,17 @@ globalThis.matchMedia = () => ({ matches: false });
 globalThis.screen = { width: 1, height: 1 };
 globalThis.navigator ??= { userAgent: 'node' };
 const THREE = await import('three'),
-  { unpackHero } = await import(path.join(root, 'src/pack.js')),
-  { unplane } = await import(path.join(root, 'src/assets.js')),
+  { unpackHero, unpackMore, whole } = await import(path.join(root, 'src/pack.js')),
+  { unplane } = await import('./pack.mjs'),
   { Motion } = await import(path.join(root, 'src/motion.js'));
 const raw = (file) => {
   const b = gunzipSync(readFileSync(file));
   return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 };
 
-const H = await unpackHero(raw(path.join(root, 'assets/hero.bin'))),
-  stand = H.clips['서있기'],
+const H = await unpackHero(whole(raw(path.join(root, 'assets/hero.bin'))));
+await unpackMore(H, whole(raw(path.join(root, 'assets/hero_more.bin'))));
+const stand = H.clips['서있기'],
   from = {};
 let at = 0;
 for (const n of H.order) {
@@ -188,7 +189,7 @@ for (const i of J.scenes[J.scene ?? 0].nodes) walk(i, M);
   let json = Buffer.from(JSON.stringify(J));
   json = Buffer.concat([json, Buffer.alloc(-json.length & 3, 32)]);
   const bin = Buffer.concat(parts);
-  // 바이트 자리끼리 모은다(src/assets.js의 unplane이 되돌린다)
+  // 바이트 자리끼리 모은다(pack.mjs의 unplane이 되돌린다)
   for (const v of views) {
     const acc = J.accessors.find((x) => views[x.bufferView] === v),
       s = v.byteStride || COMP[acc.type] * SIZE[acc.componentType],
@@ -201,7 +202,7 @@ for (const i of J.scenes[J.scene ?? 0].nodes) walk(i, M);
   [0x46546c67, 2, 28 + json.length + bin.length, json.length, 0x4e4f534a].forEach((x, i) => head.writeUInt32LE(x, i * 4));
   [bin.length, 0x4e4942].forEach((x, i) => mid.writeUInt32LE(x, i * 4));
   const z = gzipSync(Buffer.concat([head, json, mid, bin]), { level: 9 });
-  writeFileSync(path.join(root, 'assets/throne.bin'), z);
+  writeFileSync(path.join(out, 'throne.bin'), z);
   console.log('왕좌 칸 면', ti.length / 3, '→', ix.length / 3, '크기', z.length);
 }
 const arrays = { pos, skin, weight, index, label, posed, tp, tu, ti };

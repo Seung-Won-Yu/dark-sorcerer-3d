@@ -199,5 +199,65 @@ export async function unpackMore(H, F, done = () => {}) {
     await breathe();
   }
 }
+const at = (a, size, norm = false) => new THREE.BufferAttribute(a, size, norm);
+/** 값마다 모아 적은 수들을 점마다 모은다. P가 있으면 이웃과의 차이로 적힌 것 */
+async function gather(R, spec, n, size, Type, P, get = (v) => v) {
+  const a = await R.next(spec, !!P),
+    o = new Type(n * size);
+  for (let c = 0; c < size; c++) {
+    if (P) restore(a, c * n, n, P);
+    for (let i = 0; i < n; i++) o[i * size + c] = get(a[c * n + i], c);
+  }
+  return [o, a];
+}
+/** 면과 점의 자리. q는 되돌린 정수 그대로 */
+async function shell(R, e) {
+  const n = e.count,
+    sym = await R.next(e.f, false),
+    index = unwalk(sym, await R.next(e.r, false), [e.index], n),
+    P = parents(index, n),
+    min = e.min ?? [0, 0, 0],
+    [p, q] = await gather(R, e.p, n, 3, Float32Array, P, (v, c) => min[c] + v * e.step),
+    make = () => new THREE.BufferGeometry().setIndex(at(Uint16Array.from(index), 1)).setAttribute('position', position),
+    position = at(p, 3);
+  return { n, index, P, q, make };
+}
+/** 성 한 칸이나 왕좌 칸의 형태(tools/web/pack_room.mjs) */
+export async function unpackRoom(F) {
+  const R = new Reader(F),
+    e = await R.head(),
+    { n, P, make } = await shell(R, e),
+    [uv] = await gather(R, e.u, n, 2, Float32Array, P, (v) => v * e.uv);
+  return make().setAttribute('uv', at(uv, 2));
+}
+/** 석상의 형태와 조각 정보 */
+export async function unpackFoe(F) {
+  const R = new Reader(F),
+    e = await R.head(),
+    { n, index, P, q, make } = await shell(R, e),
+    d = await R.next(e.n),
+    g = guessNormals(q, index, n),
+    normal = new Int8Array(n * 3);
+  for (let i = 0; i < n; i++)
+    octa(Math.round((g[i] * 63) / 127) + d[i], Math.round((g[n + i] * 63) / 127) + d[n + i], 63, normal, i * 3);
+  const base = { normal: at(normal, 3, true) };
+  for (const [name, key, size, norm] of [
+    ['skinIndex', 'j', 4],
+    ['skinWeight', 'w', 4, true],
+    ['aAo', 'ao', 1, true],
+    ['aPiece', 'piece', 1],
+    ['aEdge', 'edge', 1, true],
+  ])
+    base[name] = at((await gather(R, e[key], n, size, Uint8Array))[0], size, norm);
+  const geometry = [];
+  for (const lit of e.lit) {
+    const g = make();
+    for (const k in base) g.setAttribute(k, base[k]);
+    geometry.push(g.setAttribute('aLit', at((await gather(R, lit, n, 3, Uint8Array, P))[0], 3, true)));
+  }
+  const { seeds, bones: main, loose, flat, thin } = e,
+    vec = (s) => new THREE.Vector3(...s);
+  return { ...{ geometry, main, loose, thin }, seeds: seeds.map(vec), flat: flat.map(vec) };
+}
 /** 이미 다 받아 푼 파일(도구에서 쓴다) */
 export const whole = (buf) => ({ buf: new Uint8Array(buf), upTo: async () => {} });

@@ -57,8 +57,10 @@ export const CAPE_MOVE = `
 #endif`;
 
 /** 몸짓에 따라 바뀌는 매듭의 자리를 셈할 수 있게, 매듭 둘레 점들의 모양을 미리 평균해 둔다 */
-function knots(geometry, { weld, count, modes, scale, m }) {
-  const { position: p, skinIndex: si, skinWeight: sw } = geometry.attributes,
+function knots(geometry, cloth) {
+  const { weld, count, modes } = cloth,
+    { position: p, skinIndex: si, skinWeight: sw } = geometry.attributes,
+    near = [], // [매듭, 합친 점, 비중]
     sum = new Float32Array(N),
     base = new Float32Array(N * 3),
     move = new Float32Array(modes * N * 3),
@@ -80,26 +82,28 @@ function knots(geometry, { weld, count, modes, scale, m }) {
         base[n * 3] += w * x;
         base[n * 3 + 1] += w * y;
         base[n * 3 + 2] += w * p.getZ(i);
-        for (let k = 0; k < modes; k++)
-          for (let q = 0; q < 3; q++) move[(k * N + n) * 3 + q] += w * scale[k] * m[(k * 3 + q) * count + weld[i]];
+        near.push([n, weld[i], w]);
         for (let k = 0; k < 4; k++) {
           const v = sw.getComponent(i, k);
           if (v > 0.02) skin[n].set(si.getComponent(i, k), (skin[n].get(si.getComponent(i, k)) ?? 0) + v * w);
         }
       }
   }
-  for (let n = 0; n < N; n++)
-    for (let q = 0; q < 3; q++) {
-      base[n * 3 + q] /= sum[n];
-      for (let k = 0; k < modes; k++) move[(k * N + n) * 3 + q] /= sum[n];
-    }
+  for (let n = 0; n < N; n++) for (let q = 0; q < 3; q++) base[n * 3 + q] /= sum[n];
+  /** k번째 천 모양이 매듭을 옮기는 만큼 */
+  const learn = (k) => {
+    move.fill(0, k * N * 3, (k + 1) * N * 3);
+    for (const [n, i, w] of near)
+      for (let q = 0; q < 3; q++) move[(k * N + n) * 3 + q] += (w * cloth.scale[k] * cloth.m[(k * 3 + q) * count + i]) / sum[n];
+  };
+  for (let k = 0; k < cloth.have; k++) learn(k);
   const bones = new Set();
   const hold = skin.map((s) => {
     const top = [...s].sort((a, b) => b[1] - a[1]).slice(0, 3),
       all = top.reduce((a, [, w]) => a + w, 0);
     return top.map(([b, w]) => (bones.add(b), [b, w / all]));
   });
-  return { base, move, hold, bones: [...bones] };
+  return { base, move, hold, learn, bones: [...bones] };
 }
 
 const cross = (o, a, b, c, d, e, f) => {

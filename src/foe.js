@@ -6,6 +6,7 @@ import { WITCH, magicU } from './magic.js';
 import { STORM, stormU } from './storm.js';
 import { skinU } from './skin.js';
 import { AT } from './statue.js';
+import { triangle } from './warm.js';
 
 const { clamp, damp, smoothstep, lerp } = THREE.MathUtils,
   V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
@@ -96,7 +97,7 @@ vec3 asleep(float n){ vec3 c = pow(vLit, vec3(3.5))*6.8*(.30+1.4*n*n+.35*n)+vec3
 const GRAIN = `vec4 ga = tri(vRp, 1.9), gb = tri(vRp, 6.5); float gn = ga.g*.5+gb.g*.3+gb.a*.2;`;
 function materials(pieces, uniforms) {
   const wire = (m, key, frag) => {
-    m.customProgramCacheKey = () => key;
+    m.customProgramCacheKey = () => key + pieces;
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, magicU, stormU, { uTx: skinU.uTx }, uniforms);
       s.vertexShader = s.vertexShader
@@ -143,6 +144,33 @@ function materials(pieces, uniforms) {
       ),
   );
   return { sleep, awake };
+}
+
+/** 자료를 받는 동안 돌 재질을 미리 준비할 대역(body.js의 bodyDoubles와 같다). 조각의 수가 foe.bin과 같아야 그대로 쓴다 */
+export function foeDoubles(pieces = 36) {
+  const g = triangle({
+      ...{
+        position: [Float32Array, 3],
+        normal: [Int8Array, 3, true],
+        skinIndex: [Uint8Array, 4],
+        skinWeight: [Uint8Array, 4, true],
+      },
+      ...{ aAo: [Uint8Array, 1, true], aPiece: [Uint8Array, 1], aEdge: [Uint8Array, 1, true], aLit: [Uint8Array, 3, true] },
+    }),
+    group = new THREE.Group(),
+    skeleton = new THREE.Skeleton([new THREE.Bone()]),
+    list = () => ({ value: Array.from({ length: pieces }, () => new THREE.Vector4()) });
+  for (const m of Object.values(
+    materials(pieces, {
+      ...{ uPq: list(), uPt: list(), uFace: { value: new THREE.Vector4() }, uTint: { value: new THREE.Color() } },
+      ...{ uWake: { value: 0 }, uHeat: { value: 0 } },
+    }),
+  )) {
+    const o = new THREE.SkinnedMesh(g, m);
+    o.bind(skeleton, new THREE.Matrix4());
+    group.add(o);
+  }
+  return group;
 }
 
 /** 튀는 돌조각. 바닥에 굴러 멈췄다가 천천히 가라앉는다 */

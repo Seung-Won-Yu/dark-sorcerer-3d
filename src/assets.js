@@ -11,7 +11,7 @@ export const isSmall =
 
 const url = (name) => `assets/${name}?v=${files[name][1]}`;
 /** 파일 하나를 끝까지 받는다. 받다가 끊기면 처음부터 다시 받는다. quiet이면 진행 막대에 넣지 않는다(화면이 뜬 뒤에 받는 것) */
-async function take(name, quiet, open = (body) => body) {
+async function take(name, quiet, open = (body) => body, keep = (body) => new Response(body).arrayBuffer()) {
   if (!quiet) progress.need += files[name][0];
   for (let k = 0; ; k++) {
     let got = 0;
@@ -26,7 +26,7 @@ async function take(name, quiet, open = (body) => body) {
     try {
       const r = await fetch(url(name));
       if (!r.ok) throw new Error(r.status);
-      return await new Response(open(quiet ? r.body : r.body.pipeThrough(new TransformStream(count)))).arrayBuffer();
+      return await keep(open(quiet ? r.body : r.body.pipeThrough(new TransformStream(count))));
     } catch (e) {
       progress.got -= got;
       if (k >= 3) throw new Error(`${name} (${e.message})`);
@@ -35,7 +35,33 @@ async function take(name, quiet, open = (body) => body) {
   }
 }
 export const bytes = (name, quiet) => take(name, quiet);
-export const unzip = (name, quiet) => take(name, quiet, (body) => body.pipeThrough(new DecompressionStream('gzip')));
+const gunzip = (body) => body.pipeThrough(new DecompressionStream('gzip'));
+export const unzip = (name, quiet) => take(name, quiet, gunzip);
+/** 받는 대로 푸는 파일. upTo(n)은 앞에서부터 n바이트가 풀릴 때까지 기다린다. 끊겨서 다시 받으면 이미 가진 만큼은 건너뛴다 */
+export function flow(name, quiet) {
+  const f = { buf: new Uint8Array(1 << 20), got: 0 };
+  let waits = [];
+  const all = take(name, quiet, gunzip, async (body) => {
+    const r = body.getReader();
+    for (let at = 0; ;) {
+      const { done, value } = await r.read();
+      if (done) return;
+      const fresh = value.subarray(Math.min(Math.max(f.got - at, 0), value.length));
+      at += value.length;
+      if (f.got + fresh.length > f.buf.length) {
+        const more = new Uint8Array(Math.max(f.buf.length * 2, f.got + fresh.length));
+        more.set(f.buf.subarray(0, f.got));
+        f.buf = more;
+      }
+      f.buf.set(fresh, f.got);
+      f.got += fresh.length;
+      waits = waits.filter(([n, ok]) => n > f.got || ok());
+    }
+  });
+  all.catch(() => {}); // 기다리는 쪽(upTo)에 알린다
+  f.upTo = (n) => (n <= f.got ? null : Promise.race([all, new Promise((ok) => waits.push([n, ok]))]));
+  return f;
+}
 
 /** 압축이 잘되게 바이트 자리끼리 모아 둔 glb를 원래 순서로 되돌린다. 모으는 쪽은 tools/web/pack_scene.py */
 export function unplane(buf) {
@@ -106,40 +132,68 @@ async function image(name, flip, quiet) {
   URL.revokeObjectURL(u);
   return img;
 }
-const loaded = [];
-export async function texture(name, { srgb = false, flip = false, repeat = false } = {}) {
-  const small = isSmall && files[`tex/s/${name}.avif`] ? 's/' : '',
-    t = new THREE.Texture(await image(`tex/${small}${name}.avif`, flip));
+const shown = [];
+const step = (name, dir) => files[`tex/${dir}${name}.avif`] && `tex/${dir}${name}.avif`;
+/**
+ * 그림이 들어갈 자리를 바로 돌려주고 속은 받는 대로 채운다. 처음에는 4분의 1 크기로 열고, 화면이 뜬 뒤 sharpen이 큰 것으로 바꾼다.
+ * 조각으로 나눠 바꿀 수 없는 브라우저는 처음부터 반 크기를 쓴다
+ */
+export function texture(name, { srgb = false, flip = false, repeat = false } = {}) {
+  const t = new THREE.Texture();
   t.flipY = bitmap ? false : flip;
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.anisotropy = isSmall ? 4 : 8;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.needsUpdate = true;
-  if (files[`tex/hi/${name}.avif`]) loaded.push({ name, t, flip });
+  const first = (bitmap && step(name, 's/')) || step(name, '');
+  shown.push({
+    ...{ name, t, flip, first },
+    ready: image(first, flip).then((img) => {
+      t.image = img;
+      t.needsUpdate = true;
+    }),
+  });
   return t;
 }
-/** 화면이 뜬 뒤 원래 크기 그림을 하나씩 받아 갈아 끼운다. calm()이 참이면 빨리, 아니면 드문드문 */
+/** 화면을 열 그림이 모두 찼는가 */
+export const textured = () => Promise.all(shown.map((o) => o.ready));
+// 휴대폰에서도 반 크기까지 올리는 것: 얼굴이 든 A, 번들거림, 바닥과 창. 나머지는 4분의 1 크기로 충분하다
+const NEAR = /^A_|_orm$|^floor|^win/;
+/** 화면이 뜬 뒤 큰 그림을 받아 갈아 끼운다. first는 먼저 바꿀 그림 이름. calm()이 참이면 빨리, 아니면 드문드문 */
 export async function sharpen(renderer, calm, first = []) {
+  if (!bitmap) return;
   const rank = (n) => (first.includes(n) ? first.indexOf(n) : 99);
-  loaded.sort((a, b) => rank(a.name) - rank(b.name));
-  if (!bitmap) return; // 조각으로 나눌 수 없는 브라우저는 처음 그림을 그대로 쓴다
-  for (const { name, t, flip } of loaded) {
-    // 한 장이 잘못돼도 그 그림만 처음 것으로 두고 나머지는 바꾼다
+  shown.sort((a, b) => rank(a.name) - rank(b.name));
+  const jobs = ['', ...(isSmall ? [] : ['hi/'])].flatMap((dir) =>
+    shown
+      .filter((o) => step(o.name, dir) && o.first !== step(o.name, dir) && (!isSmall || NEAR.test(o.name)))
+      .map((o) => [o, dir]),
+  );
+  const get = ([o, dir]) => {
+    const p = image(step(o.name, dir), o.flip, true);
+    p.catch(() => {}); // 잘못된 것은 아래에서 차례가 왔을 때 알린다
+    return p;
+  };
+  let next = jobs.length && get(jobs[0]);
+  for (let i = 0; i < jobs.length; i++) {
+    const [{ name, t }, dir] = jobs[i],
+      now = next;
+    // 한 장이 잘못돼도 그 그림만 지금 것으로 두고 나머지는 바꾼다
     try {
-      const img = await image(`tex/hi/${name}.avif`, flip, true);
-      await swap(renderer, t, img, calm).finally(() => img.close());
+      const img = await now;
+      next = jobs[i + 1] && get(jobs[i + 1]); // 갈아 끼우는 동안 다음 것을 받아 둔다
+      await swap(renderer, t, img, calm, dir ? 512 : 1024).finally(() => img.close());
     } catch (e) {
+      next = jobs[i + 1] && get(jobs[i + 1]);
       console.warn(`${name}을 선명한 그림으로 바꾸지 못했다: ${e.message}`);
     }
   }
 }
-const frame = () => new Promise((r) => requestAnimationFrame(r)),
-  TILE = 512;
+const frame = () => new Promise((r) => requestAnimationFrame(r));
 /**
- * 4096 그림을 한 번에 넘기면 화면이 0.1~0.2초 멈춘다. 빈 자리를 먼저 잡고 한 장에 한 조각씩 채운 뒤,
+ * 큰 그림(4096)을 한 번에 넘기면 화면이 0.1~0.2초 멈춘다. 빈 자리를 먼저 잡고 한 장에 한 조각씩 채운 뒤,
  * 다 차면 그래픽카드 쪽 그림만 바꿔 끼운다. 재질은 같은 Texture를 계속 가리킨다. (lib/의 three.js r188 내부 값을 쓴다)
  */
-async function swap(renderer, t, img, calm) {
+async function swap(renderer, t, img, calm, TILE) {
   const { width: w, height: h } = img,
     n = new THREE.Texture({ width: w, height: h }),
     tile = new THREE.Texture(),

@@ -22,6 +22,7 @@ export class Mirror {
     Object.assign(this, { renderer, scene, on: true });
     this.target = new THREE.WebGLRenderTarget(4, 4, {
       type: THREE.HalfFloatType,
+      samples: 4, // 본 화면(screen.js)과 같아야 재질을 한 벌만 준비한다
       generateMipmaps: true,
       minFilter: THREE.LinearMipmapLinearFilter,
     });

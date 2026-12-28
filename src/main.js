@@ -3,13 +3,14 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { $, V3, WALK, RUN, BACK, TZ, BAY, HALF, clamp, lerp, smoothstep, damp, wrap, lessMotion } from './base.js';
 import * as screen from './screen.js';
-import { view, renderer, scene, camera, hero, composer, mirror, film, draw, resize, lens, lensTo } from './screen.js';
+import { view, renderer, scene, camera, hero, composer, mirror, film, blends, draw, resize, lens, lensTo } from './screen.js';
 import { rig, key, moon, fireRim, low, braziers, ember, blast, throneLight, torch, warm } from './light.js';
 import { flash, flare, FIRE, COLD, WITCHFIRE } from './light.js';
 import { zone, slope, solids, boxes, wallThrone, collide, around } from './ground.js';
 import { cam, ptr, aimCamera } from './follow.js';
 import { buildHall, placeBays, panes } from './hall.js';
-import { buildBody } from './body.js';
+import { wardrobe, bodyDoubles, buildBody } from './body.js';
+import { clothDouble } from './cloth.js';
 import { patchSkeleton } from './skeleton.js';
 import { legs } from './legs.js';
 import { floorU } from './floor.js';
@@ -22,16 +23,18 @@ import { setupViews } from './views.js';
 import { Circle, Shards, magicU, tint } from './magic.js';
 import { Storm } from './storm.js';
 import { Statues, AT } from './statue.js';
+import { foeDoubles, Rubble } from './foe.js';
 import { Duel } from './duel.js';
+import { rehearse, reflections, settled } from './warm.js';
 import { Seams, setLeak } from './seam.js';
 import { Ravens, gust, windU } from './life.js';
-import { unpackHero } from './pack.js';
+import { unpackHero, unpackMore } from './pack.js';
 import { Motion } from './motion.js';
 import { setupHud } from './hud.js';
 import { setupPhoto } from './photo.js';
 import { t, either } from './lang.js';
 import { guard, lastPlace } from './revive.js';
-import { bytes, unzip, unplane, unpackEnv, texture, sharpen, onProgress, isSmall } from './assets.js';
+import { bytes, unzip, flow, unplane, unpackEnv, texture, textured, sharpen, onProgress, isSmall } from './assets.js';
 
 /** 번개는 화면에 보이는 창 너머에 치고, 창으로 드는 빛과 그림자는 달빛과 같은 쪽에서 온다 */
 const storm = new Storm({
@@ -211,10 +214,12 @@ const q1 = new THREE.Quaternion(),
 function pose(W) {
   put(motion.eval(W, motion.out));
 }
+/** 자잘한 천 주름은 화면이 뜬 뒤에 받는다. on이 되면 k가 1까지 차오르며 스며든다 */
+const folds = { on: false, k: 0 };
 /** 계산한 자세를 뼈와 모양 세기에 옮긴다 */
 function put(p) {
   motion.write(p);
-  for (const [w, from] of shapes) for (let i = 0; i < w.length; i++) w[i] = p.w[from + i];
+  for (const [w, from, have] of shapes) for (let i = 0; i < w.length; i++) w[i] = p.w[from + i] * (i < have ? 1 : folds.k);
 }
 const RULE = {
   베기: { hit: [0.733, 1.6], free: 0.85, rate: 1.12 },
@@ -1366,16 +1371,23 @@ async function load() {
   const gl = (n) => unzip(n).then((b) => new Promise((ok, no) => new GLTFLoader().parse(unplane(b), '', ok, no))),
     T = texture,
     R = { flip: true, repeat: true };
+  // 진행 막대: 받은 만큼과 그래픽 준비가 끝난 만큼 가운데 더딘 쪽
+  let got = 0,
+    prep = 0;
+  const tell = () => {
+      const k = Math.min(got, 0.3 + 0.7 * prep);
+      $('bar').style.transform = `scaleX(${k * 0.92})`;
+      $('open').textContent = Math.round(k * 95);
+    },
+    warming = (k) => {
+      prep = k;
+      tell();
+    };
   onProgress((k) => {
-    $('bar').style.transform = `scaleX(${k * 0.92})`;
-    $('open').textContent = Math.round(k * 95);
+    got = k;
+    tell();
   });
-  const [H, hall, env, thr, foeBin, ...tx] = await Promise.all([
-    unzip(isSmall ? 'hero_s.bin' : 'hero.bin').then(unpackHero),
-    gl('hall.bin'),
-    unzip('env.bin').then(unpackEnv),
-    gl('throne.bin'),
-    unzip('foe.bin'),
+  const tx = [
     ...['A', 'B', 'C'].flatMap((k) => [T(k + '_color', { srgb: true }), T(k + '_orm'), T(k + '_normal')]),
     T('hall_lit'),
     T('win_L', { srgb: true, flip: true }),
@@ -1388,7 +1400,33 @@ async function load() {
     T('end_lit'),
     T('end_floor', { srgb: true, flip: true }),
     T('win_big', { srgb: true, flip: true }),
-  ]);
+  ];
+  const heroFile = flow(isSmall ? 'hero_s.bin' : 'hero.bin'),
+    envFile = unzip('env.bin').then(unpackEnv),
+    rest = Promise.all([gl('hall.bin'), gl('throne.bin'), unzip('foe.bin'), textured()]);
+  rest.catch(() => {}); // 아래에서 기다릴 때 알린다
+  // 받는 동안: 형태가 없어도 되는 것을 모두 세우고, 그래픽카드가 할 준비를 끝내 둔다
+  const sky = reflections(renderer, 512, 256),
+    clothes = wardrobe(tx),
+    hall = buildHall(tx.slice(9)),
+    rubble = new Rubble(scene),
+    doubles = new THREE.Group().add(bodyDoubles(clothes), foeDoubles()),
+    cloth = clothDouble(renderer);
+  blends.push(cloth);
+  scene.environment = sky.texture;
+  scene.environmentIntensity = 1.3;
+  skinU.uTx.value = detailTexture();
+  mist = new Mist(
+    scene,
+    skinU.uTx.value,
+    braziers.map((b) => b.position),
+  );
+  scene.add(doubles);
+  mirror.add(doubles, hall.flames, rubble.mesh, trail.mesh, circle.mesh, shards.mesh, sparks.mesh, statues.mesh);
+  mirror.add(bolts.mesh, coldBolts.mesh, zaps.mesh);
+  const warmed = rehearse(renderer, scene, camera, draw, sky, warming);
+  warmed.catch(() => {});
+  const H = await unpackHero(heroFile);
   clips = H.clips;
   motion = new Motion(H);
   {
@@ -1405,18 +1443,7 @@ async function load() {
       at += size(n);
     }
   }
-  const pm = new THREE.PMREMGenerator(renderer);
-  scene.environment = pm.fromEquirectangular(env).texture;
-  pm.dispose();
-  env.dispose();
-  scene.environmentIntensity = 1.3;
-  skinU.uTx.value = detailTexture();
-  mist = new Mist(
-    scene,
-    skinU.uTx.value,
-    braziers.map((b) => b.position),
-  );
-  const body = buildBody(H, tx),
+  const body = buildBody(H, clothes),
     { skeleton, sk } = body;
   ({ bones, shapes, grip, cape, tipL, midL } = body);
   glow.eye = body.eye;
@@ -1483,13 +1510,13 @@ async function load() {
       return a.indexOf(Math.min(...a)) / N;
     });
   }
-  // 성
-  const flames = buildHall(hall, thr, tx.slice(9));
   hero.position.set(0, 0, -11);
+  const [walls, throne, foeBin] = await rest;
+  hall.fill(walls, throne);
   const say = (n, o) => sound.play(n, o);
   duel = new Duel(
     {
-      ...{ S, hero, scene, statues, storm, dust, sparks, ravens, tip, tipL, clips, dur, gust, patchSkeleton, struck },
+      ...{ S, hero, scene, rubble, statues, storm, dust, sparks, ravens, tip, tipL, clips, dur, gust, patchSkeleton, struck },
       bones: H.bones,
       nw: H.nw,
       inverses: skeleton.boneInverses,
@@ -1529,28 +1556,21 @@ async function load() {
     },
     foeBin,
   );
-  mirror.add(hero, flames, trail.mesh, circle.mesh, shards.mesh, sparks.mesh, bolts.mesh, coldBolts.mesh, zaps.mesh);
-  mirror.add(duel.app.rubble.mesh, statues.mesh, ...duel.foes.map((f) => f.mesh));
+  for (const f of duel.foes) f.root.visible = false;
+  const env = await envFile;
+  await warmed;
+  // 준비가 끝났으니 대역을 치우고 진짜를 보인다
+  scene.remove(doubles);
+  blends.splice(blends.indexOf(cloth), 1);
+  body.body.visible = true;
+  for (const f of duel.foes) f.root.visible = true;
+  mirror.add(hero, ...duel.foes.map((f) => f.mesh));
+  sky.fill(env);
   resize();
   cam.at.set(0, 1.12, -11);
   tick(1 / 60);
-  bolts.mesh.visible =
-    coldBolts.mesh.visible =
-    trail.mesh.visible =
-    circle.mesh.visible =
-    shards.mesh.visible =
-    statues.mesh.visible =
-      true; // 처음 쓸 때 끊기지 않게 미리 한 번 그려 둔다
-  renderer.setRenderTarget(composer.renderTarget1); // 실제로 그리는 곳을 정해 두어야 같은 재질을 두 번 준비하지 않는다
-  const [first] = duel.foes;
-  first.mesh.material = first.mats.awake; // 깨어난 돌과 튀는 돌조각도 미리
-  duel.app.rubble.mesh.visible = zaps.mesh.visible = true;
-  const compiled = renderer.compileAsync(scene, camera);
-  renderer.setRenderTarget(null);
-  await compiled;
   draw();
-  first.mesh.material = first.mats.sleep;
-  duel.app.rubble.mesh.visible = false;
+  await settled(renderer);
   photo = setupPhoto({
     ...{ camera, hero, rig, renderer, view, resize, draw, sizeTo: screen.sizeTo },
     back: TZ - 11.1,
@@ -1592,6 +1612,12 @@ async function load() {
   });
   ready = true;
   document.body.classList.add('ready');
+  /** 자잘한 천 주름을 채운다 */
+  return () =>
+    unpackMore(H, flow(isSmall ? 'hero_s_more.bin' : 'hero_more.bin', true), body.fill).then(() => {
+      folds.on = true;
+      for (const { cloth } of H.meshes) if (cloth) cloth.m = cloth.parents = null; // 그래픽카드에 다 올렸다
+    });
 }
 
 // ───────── 돌리기
@@ -1612,6 +1638,7 @@ function frame(now) {
   const dt = Math.min((now - last) / 1000 || 0.016, 0.05),
     raw = now - last;
   last = now;
+  if (folds.on) folds.k = Math.min(1, folds.k + dt / 0.6);
   if (!ready || manual) return;
   if (photo.on) {
     photo.step(dt);
@@ -1744,28 +1771,22 @@ const calm = () => !document.hidden && S.v < 0.05 && !S.att && !ptr.size;
 const opening = () => Promise.all([track('entrance'), effect('등장말')]);
 if (gate && !thrifty && sound.music) opening();
 load()
-  .then(() => {
+  .then((more) => {
     comeBack();
     renderer.setAnimationLoop(frame);
     letIn();
+    let folding;
+    const fold = () => (folding ??= more().catch(() => (folding = null)));
+    fold();
     if (thrifty) quiet();
     else loadMusic();
     loadEffects();
     addEventListener('online', () => {
+      fold();
       loadEffects();
       if (sound.music?.asked) loadMusic();
     });
-    if (!isSmall)
-      sharpen(renderer, calm, [
-        'A_color',
-        'A_normal',
-        'B_color',
-        'B_normal',
-        'C_color',
-        'C_normal',
-        'floor_color',
-        'floor_normal',
-      ]);
+    sharpen(renderer, calm, ['A_color', 'A_normal', 'B_color', 'B_normal', 'C_color', 'C_normal', 'floor_color', 'floor_normal']);
   })
   .catch((e) => {
     for (const k of ['gate', 'hold']) delete document.body.dataset[k]; // 이유를 적은 화면이 보이게

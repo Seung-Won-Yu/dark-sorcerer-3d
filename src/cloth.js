@@ -1,7 +1,9 @@
 // 천: 여러 모양을 섞은 점의 자리와 빛 방향을 한 프레임에 한 번만 계산해 그림에 적어 두고, 화면과 그림자가 같이 읽는다
 import * as THREE from 'three';
+import { triangle } from './warm.js';
 
-const WIDTH = 256;
+const WIDTH = 256,
+  MOST = 150; // 섞는 모양의 최대 수. 천마다 모양과 겹의 수가 달라도 같은 프로그램을 쓰게 한다
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const vertexShader = 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }';
 
@@ -63,15 +65,18 @@ function smoothNormals(p, index, n) {
 }
 
 export class Cloth {
-  /** data는 pack.js가 푼 천 정보, weights는 모양마다의 세기(동작이 매 프레임 바꾼다) */
-  constructor(renderer, geometry, data, weights) {
-    const { weld, index, count: n, modes, scale, m } = data,
+  /** data는 pack.js가 푼 천 정보, weights는 모양마다의 세기(동작이 매 프레임 바꾼다). 계산한 그림은 재질이 읽는 uniforms에 넣는다 */
+  constructor(renderer, geometry, data, weights, uniforms) {
+    const { weld, index, count: n, modes, scale, have } = data,
       h = Math.ceil(n / WIDTH),
       size = WIDTH * h;
-    const shapes = new Int16Array(size * modes * 4);
-    for (let k = 0; k < modes; k++)
-      for (let c = 0; c < 3; c++)
-        for (let i = 0, f = (k * 3 + c) * n, o = size * k * 4 + c; i < n; i++, o += 4) shapes[o] = m[f + i];
+    this.data = data;
+    this.shapes = table(
+      THREE.DataArrayTexture,
+      new Int16Array(size * modes * 4),
+      ...[WIDTH, h, modes, THREE.RGBAIntegerFormat, THREE.ShortType, 'RGBA16I'],
+    );
+    for (let k = 0; k < have; k++) this.fill(k);
     const base = new Float32Array(size * 4),
       p = geometry.attributes.position;
     for (let i = 0; i < weld.length; i++) {
@@ -95,7 +100,7 @@ export class Cloth {
     this.renderer = renderer;
     this.weights = weights;
     this.scale = scale;
-    this.w = new Float32Array(modes);
+    this.w = new Float32Array(MOST);
     this.at = target();
     this.normal = target();
     const pass = (uniforms, fragmentShader) => {
@@ -115,15 +120,13 @@ export class Cloth {
     };
     this.blend = pass(
       {
-        shapes: {
-          value: table(THREE.DataArrayTexture, shapes, WIDTH, h, modes, THREE.RGBAIntegerFormat, THREE.ShortType, 'RGBA16I'),
-        },
+        shapes: { value: this.shapes },
         w: { value: this.w },
       },
       `precision highp float; precision highp int; precision highp isampler2DArray;
-      uniform isampler2DArray shapes; uniform float w[${modes}]; layout(location = 0) out vec4 o;
-      void main(){ ivec2 u = ivec2(gl_FragCoord.xy); vec3 p = vec3(0.);
-        for(int i = 0; i < ${modes}; i++) if(w[i] != 0.) p += vec3(texelFetch(shapes, ivec3(u, i), 0).xyz)*w[i];
+      uniform isampler2DArray shapes; uniform float w[${MOST}]; layout(location = 0) out vec4 o;
+      void main(){ ivec2 u = ivec2(gl_FragCoord.xy); vec3 p = vec3(0.); int n = textureSize(shapes, 0).z;
+        for(int i = 0; i < n; i++) if(w[i] != 0.) p += vec3(texelFetch(shapes, ivec3(u, i), 0).xyz)*w[i];
         o = vec4(p, 1.); }`,
     );
     this.bend = pass(
@@ -138,15 +141,26 @@ export class Cloth {
       `precision highp float; precision highp int; precision highp usampler2DArray;
       uniform highp sampler2D moved, base, rest; uniform usampler2DArray ring; layout(location = 0) out vec4 o;
       vec3 P(int i){ ivec2 q = ivec2(i % ${WIDTH}, i/${WIDTH}); return texelFetch(base, q, 0).xyz+texelFetch(moved, q, 0).xyz; }
-      void main(){ ivec2 u = ivec2(gl_FragCoord.xy); vec3 p = P(u.y*${WIDTH}+u.x), n = vec3(0.);
-        for(int k = 0; k < ${layers}; k++){ uvec2 e = texelFetch(ring, ivec3(u, k), 0).xy; if(e.x == e.y) break; n += cross(P(int(e.x))-p, P(int(e.y))-p); }
+      void main(){ ivec2 u = ivec2(gl_FragCoord.xy); vec3 p = P(u.y*${WIDTH}+u.x), n = vec3(0.); int most = textureSize(ring, 0).z;
+        for(int k = 0; k < most; k++){ uvec2 e = texelFetch(ring, ivec3(u, k), 0).xy; if(e.x == e.y) break; n += cross(P(int(e.x))-p, P(int(e.y))-p); }
         float l = length(n); o = vec4(l > 0. ? n/l-texelFetch(rest, u, 0).xyz : vec3(0.), 1.); }`,
     );
     geometry.setAttribute('aWeld', new THREE.BufferAttribute(new Float32Array(weld), 1));
-    this.uniforms = { uDP: { value: this.at.texture }, uDN: { value: this.normal.texture } };
+    uniforms.uDP.value = this.at.texture;
+    uniforms.uDN.value = this.normal.texture;
+  }
+  /** k번째 모양을 그래픽카드에 올린다. 아직 오지 않은 모양은 0으로 있다 */
+  fill(k) {
+    const t = this.shapes,
+      { width, height, data } = t.image,
+      { count: n, m } = this.data;
+    for (let c = 0; c < 3; c++)
+      for (let i = 0, f = (k * 3 + c) * n, o = width * height * k * 4 + c; i < n; i++, o += 4) data[o] = m[f + i];
+    t.addLayerUpdate(k);
+    t.needsUpdate = true;
   }
   run() {
-    for (let i = 0; i < this.w.length; i++) {
+    for (let i = 0; i < this.weights.length; i++) {
       const v = this.weights[i];
       this.w[i] = Math.abs(v) > 1e-5 ? v * this.scale[i] : 0;
     }
@@ -158,6 +172,15 @@ export class Cloth {
     r.setRenderTarget(null);
   }
 }
+/** 자료를 받는 동안 위의 계산을 미리 준비할 대역 */
+export const clothDouble = (renderer) =>
+  new Cloth(
+    renderer,
+    triangle({ position: [Float32Array, 3] }),
+    { weld: [0, 1, 2], index: [0, 1, 2], count: 3, modes: 1, scale: [1], have: 0 },
+    [0],
+    { uDP: {}, uDN: {} },
+  );
 /** 재질 셰이더가 위에서 적어 둔 그림을 읽게 한다 */
 export function patchChunks(C) {
   const at = `ivec2(int(aWeld) % ${WIDTH}, int(aWeld)/${WIDTH})`;

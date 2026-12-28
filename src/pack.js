@@ -1,78 +1,8 @@
-// 웹 전용으로 압축한 캐릭터(assets/hero.bin, 휴대폰은 hero_s.bin)를 푼다. 적는 쪽은 tools/web/pack_hero.py
+// 웹 전용으로 압축한 캐릭터를 받는 대로 푼다. 적는 쪽은 tools/web/split_hero.mjs
+// assets/hero.bin에 화면을 여는 데 필요한 것이, hero_more.bin에 자잘한 천 모양이 들었다(휴대폰은 hero_s.bin, hero_s_more.bin)
 import * as THREE from 'three';
+import { Reader, unwalk, parents, restore, guessNormals, guessTangents } from './codec.js';
 
-/** 바이트 자리끼리 모아 둔 정수들을 순서대로 읽는다 */
-class Reader {
-  constructor(buf) {
-    const n = new DataView(buf).getUint32(0, true);
-    this.head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
-    this.bytes = new Uint8Array(buf);
-    this.at = 4 + n;
-  }
-  next([n, planes], signed = true) {
-    const out = new Int32Array(n),
-      b = this.bytes;
-    let o = this.at;
-    this.at += n * planes;
-    if (planes === 1) for (let i = 0; i < n; i++) out[i] = b[o + i];
-    else if (planes === 2) for (let i = 0; i < n; i++) out[i] = b[o + i] | (b[o + n + i] << 8);
-    else for (let i = 0; i < n; i++) out[i] = b[o + i] | (b[o + n + i] << 8) | (b[o + 2 * n + i] << 16);
-    if (signed) for (let i = 0; i < n; i++) out[i] = (out[i] >>> 1) ^ -(out[i] & 1);
-    return out;
-  }
-}
-
-/** 점마다 자기보다 먼저 나온 이웃 가운데 번호가 큰 것 넷. 적을 때와 같은 규칙이어야 한다 */
-function parents(index, n) {
-  const P = new Int32Array(n * 4).fill(-1),
-    put = (v, p) => {
-      if (p >= v) return;
-      const o = v * 4;
-      for (let k = 0; k < 4; k++) {
-        const q = P[o + k];
-        if (q === p) return;
-        if (q < p) {
-          for (let j = 3; j > k; j--) P[o + j] = P[o + j - 1];
-          P[o + k] = p;
-          return;
-        }
-      }
-    };
-  for (let i = 0; i < index.length; i += 3) {
-    const a = index[i],
-      b = index[i + 1],
-      c = index[i + 2];
-    put(a, b);
-    put(a, c);
-    put(b, a);
-    put(b, c);
-    put(c, a);
-    put(c, b);
-  }
-  for (let v = 1; v < n; v++) if (P[v * 4] < 0) P[v * 4] = v - 1; // 이웃이 없으면 바로 앞 점
-  return P;
-}
-/** 이웃 평균과의 차이로 적힌 값 n개를 제자리에서 되돌린다 */
-function restore(a, from, n, P) {
-  for (let v = 0, o = 0; v < n; v++, o += 4) {
-    const p = P[o];
-    if (p < 0) continue;
-    let s = a[from + p],
-      c = 1;
-    for (let k = 1; k < 4 && P[o + k] >= 0; k++, c++) s += a[from + P[o + k]];
-    a[from + v] += Math.floor((s + (c >> 1)) / c);
-  }
-}
-/** 지금까지 나온 가장 큰 번호에서 얼마나 뒤인지로 적힌 번호들 */
-function highWater(a) {
-  let top = 0;
-  for (let i = 0; i < a.length; i++) {
-    const v = top - a[i];
-    a[i] = v;
-    if (v === top) top++;
-  }
-  return a;
-}
 function octa(x, y, m, out, o) {
   x /= m;
   y /= m;
@@ -87,32 +17,69 @@ function octa(x, y, m, out, o) {
   out[o + 1] = Math.round(y * l);
   out[o + 2] = Math.round(z * l);
 }
-const breathe = () => new Promise((r) => setTimeout(r)); // 푸는 동안 진행 막대가 멈추지 않게 한 번씩 쉰다
+const breathe = () => new Promise((r) => setTimeout(r)); // 푸는 동안 화면과 진행 막대가 멈추지 않게 한 번씩 쉰다
+/** 지금까지 나온 가장 큰 번호에서 얼마나 뒤인지로 적힌 번호들 */
+function highWater(a) {
+  let top = 0;
+  for (let i = 0; i < a.length; i++) {
+    const v = top - a[i];
+    a[i] = v;
+    if (v === top) top++;
+  }
+  return a;
+}
 
-export async function unpackHero(buf) {
-  const R = new Reader(buf),
-    H = R.head,
+/** 천 모양 하나를 읽어 제자리에 적는다 */
+async function shape(R, cloth, k, planes) {
+  const { count, parents: P, m } = cloth,
+    a = await R.next([count * 3, planes]);
+  for (let c = 0; c < 3; c++) restore(a, c * count, count, P);
+  m.set(a, k * 3 * count);
+}
+/** 앞 두 장면으로 어림한 값과의 차이로 적힌 움직임. slots: 적힌 줄마다 들어갈 자리, k: 한 장면의 값 개수 */
+function track(a, F, slots, k, step, o = new Float32Array(F * k)) {
+  slots.forEach((c, i) => {
+    let x = a[i * F],
+      y = x + a[i * F + 1];
+    o[c] = x * step;
+    o[k + c] = y * step;
+    for (let f = 2; f < F; f++) {
+      const z = a[i * F + f] + 2 * y - x;
+      x = y;
+      y = z;
+      o[f * k + c] = z * step;
+    }
+  });
+  return o;
+}
+const upTo = (n) => Array.from({ length: n }, (_, i) => i);
+
+/** F: 받는 중인 파일(assets.js의 flow) */
+export async function unpackHero(F) {
+  const R = new Reader(F),
+    H = await R.head(),
     meshes = [],
     labels = [];
   for (const e of H.meshes) {
     const n = e.count,
       s = e.s,
       g = new THREE.BufferGeometry(),
-      col = (a, k) => a.subarray(k * n, k * n + n),
       attr = (name, array, size, norm) => g.setAttribute(name, new THREE.BufferAttribute(array, size, norm));
-    const index = new Uint32Array(highWater(R.next(s.i, false))),
+    const pieces = e.parts.flatMap(([, , q]) => q.map(([, c]) => c)),
+      sym = await R.next(s.f, false),
+      index = unwalk(sym, await R.next(s.r, false), pieces, n),
       P = parents(index, n);
-    const p = R.next(s.p),
-      nn = R.next(s.n),
-      tt = R.next(s.t),
-      uv = R.next(s.u);
-    for (const [a, k] of [
-      [p, 3],
-      [nn, 2],
-      [tt, 3],
-      [uv, 2],
-    ])
-      for (let i = 0; i < k; i++) restore(a, i * n, n, P);
+    const p = await R.next(s.p);
+    for (let k = 0; k < 3; k++) restore(p, k * n, n, P);
+    const nn = await R.next(s.n),
+      gn = guessNormals(p, index, n);
+    for (let i = 0; i < 2 * n; i++) nn[i] += gn[i];
+    const uv = await R.next(s.u);
+    for (let k = 0; k < 2; k++) restore(uv, k * n, n, P);
+    const tt = await R.next(s.t),
+      gt = guessTangents(p, uv, nn, index, n);
+    for (let i = 0; i < 2 * n; i++) tt[i] += gt[i];
+    restore(tt, 2 * n, n, P);
     const pos = new Float32Array(n * 3),
       nor = new Int8Array(n * 4),
       tan = new Int8Array(n * 4),
@@ -133,15 +100,15 @@ export async function unpackHero(buf) {
       ['skinIndex', 'j'],
       ['skinWeight', 'w'],
     ]) {
-      const a = R.next(s[key], false),
+      const a = await R.next(s[key], false),
         o = new Uint8Array(n * 4);
       for (let k = 0; k < 4; k++) for (let i = 0; i < n; i++) o[i * 4 + k] = a[k * n + i];
       attr(name, o, 4, key === 'w');
     }
     let cloth = null;
     if (e.targets) {
-      const dp = R.next(s.dp),
-        dn = R.next(s.dn);
+      const dp = await R.next(s.dp),
+        dn = await R.next(s.dn);
       g.morphTargetsRelative = true;
       for (const [name, a, scale] of [
         ['position', dp, e.step],
@@ -153,13 +120,14 @@ export async function unpackHero(buf) {
           return new THREE.BufferAttribute(o, 3);
         });
     } else if (e.modes) {
-      const weld = highWater(R.next(s.weld, false)),
-        wi = new Uint32Array(index.length);
-      for (let i = 0; i < wi.length; i++) wi[i] = weld[index[i]];
-      const m = R.next(s.m),
-        W = parents(wi, e.weld);
-      for (let k = 0; k < e.modes * 3; k++) restore(m, k * e.weld, e.weld, W);
-      cloth = { weld, index: wi, count: e.weld, modes: e.modes, scale: e.scale, m };
+      const weld = highWater(await R.next(s.weld, false)),
+        wi = index.map((v) => weld[v]);
+      cloth = {
+        ...{ weld, index: wi, count: e.weld, modes: e.modes, scale: e.scale },
+        ...{ m: new Int16Array(e.modes * 3 * e.weld), parents: parents(wi, e.weld), planes: s.m },
+        have: e.first, // 지금 들어 있는 모양의 수. 나머지는 unpackMore가 채운다
+      };
+      for (let k = 0; k < e.first; k++) await shape(R, cloth, k, s.m[k]);
     }
     // 부품 번호를 점마다 적고, 부품마다 삼각형을 센다
     const id = new Uint8Array(n);
@@ -185,32 +153,24 @@ export async function unpackHero(buf) {
   // 동작
   const nb = H.bones.length,
     [sq, st, sw] = H.steps,
-    clips = {};
-  const track = (d, F, k, step) => {
-    const a = R.next(d),
-      o = new Float32Array(F * k);
-    for (let c = 0; c < k; c++) {
-      let x = a[c * F],
-        y = x + a[c * F + 1];
-      o[c] = x * step;
-      o[k + c] = y * step;
-      for (let f = 2; f < F; f++) {
-        const z = a[c * F + f] + 2 * y - x;
-        x = y;
-        y = z;
-        o[f * k + c] = z * step;
-      }
-    }
-    return o;
-  };
-  const nw = H.order.reduce((a, k) => a + meshes.find((m) => m.name === k).targets, 0);
+    clips = {},
+    early = [],
+    late = [];
+  let nw = 0;
+  for (const n of H.order) {
+    const { targets, cloth } = meshes.find((m) => m.name === n);
+    for (let i = 0; i < targets; i++) (i < (cloth?.have ?? targets) ? early : late).push(nw + i);
+    nw += targets;
+  }
   for (const n in H.clips) {
-    const { q, t, w, ...meta } = H.clips[n];
+    const { q, t, w, later, ...meta } = H.clips[n],
+      F = meta.frames;
     clips[n] = {
       ...meta,
-      q: track(q, meta.frames, nb * 4, sq),
-      t: track(t, meta.frames, 3, st),
-      w: track(w, meta.frames, nw, sw),
+      q: track(await R.next(q), F, upTo(nb * 4), nb * 4, sq),
+      t: track(await R.next(t), F, upTo(3), 3, st),
+      w: track(await R.next(w), F, early, nw, sw),
+      later,
     };
   }
   // 뼈대
@@ -222,5 +182,22 @@ export async function unpackHero(buf) {
     return o;
   });
   H.bones.forEach((b, i) => b.parent >= 0 && bones[b.parent].add(bones[i]));
-  return { meshes, clips, bones, order: H.order, nw, parts: labels };
+  return { meshes, clips, bones, order: H.order, nw, parts: labels, late, step: sw };
 }
+/** 뒤 파일의 자잘한 천 모양과 그 세기를 채운다. done(이름, 번호)는 모양 하나를 채울 때마다 부른다 */
+export async function unpackMore(H, F, done = () => {}) {
+  const R = new Reader(F);
+  for (const { name, cloth } of H.meshes)
+    for (; cloth && cloth.have < cloth.modes; cloth.have++) {
+      await shape(R, cloth, cloth.have, cloth.planes[cloth.have]);
+      done(name, cloth.have);
+      if (cloth.have % 4 === 3) await breathe();
+    }
+  for (const n in H.clips) {
+    const c = H.clips[n];
+    track(await R.next(c.later), c.frames, H.late, H.nw, H.step, c.w);
+    await breathe();
+  }
+}
+/** 이미 다 받아 푼 파일(도구에서 쓴다) */
+export const whole = (buf) => ({ buf: new Uint8Array(buf), upTo: async () => {} });

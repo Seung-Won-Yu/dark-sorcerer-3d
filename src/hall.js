@@ -7,6 +7,7 @@ import { skyGlass, stormU, STORM } from './storm.js';
 import { makeCensers, markFlags, FLAG_PARS, FLAG_MOVE, windU } from './life.js';
 import { floorU, floorMaterial, planeUV } from './floor.js';
 import { flameMat } from './flame.js';
+import { triangle } from './warm.js';
 
 const FLOOR_L = 10.56; // 바닥 그림 한 장이 덮는 길이(m)
 /** 창유리 재질과 밝기 */
@@ -46,10 +47,13 @@ export function placeBays(z) {
     flames.setMatrixAt(i, m4.makeTranslation(x, 1.8, TZ - 6.32));
   flames.instanceMatrix.needsUpdate = true;
 }
-/** tx: 벽·창·바닥 그림. 화로의 불꽃을 돌려준다 */
-export function buildHall(hall, thr, tx) {
+/** 성을 세운다. 벽과 왕좌의 형태는 나중에 오므로 삼각형 하나로 세워 두고 fill로 채운다. tx: 벽·창·바닥 그림 */
+export function buildHall(tx) {
   const [lit, wl, wr, fc, fr, fnm, fli, tlit, elit, efl, wbig] = tx;
-  hall.scene.updateMatrixWorld(true);
+  const blank = triangle({ position: [Float32Array, 3], uv: [Float32Array, 2] }),
+    walls = [],
+    seat = [];
+  markFlags(blank);
   const NOISE = `#include <common>
     float wh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1)))*43758.5453); } float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(wh(i), wh(i+vec2(1, 0)), f.x), mix(wh(i+vec2(0, 1)), wh(i+vec2(1, 1)), f.x), f.y); } varying vec3 vWq; uniform vec3 uHero; ${WITCH} ${STORM}`;
   /** 구운 빛을 그대로 쓰는 돌. shade면 인물 발밑을 어둡게 한다 */
@@ -86,18 +90,13 @@ export function buildHall(hall, thr, tx) {
     scene.add(o);
     return o;
   };
-  hall.scene.traverse((o) => {
-    if (o.isMesh) {
-      markFlags(o.geometry);
-      const m = new THREE.InstancedMesh(o.geometry, stone(lit, 2.7, 0, 1, true), 9);
-      m.frustumCulled = false;
-      bays.push([m, false]);
-      still(new THREE.Mesh(o.geometry, stone(elit, 2.4, 0, 1, true)));
-    }
-  });
-  thr.scene.traverse((o) => {
-    if (o.isMesh) still(new THREE.Mesh(o.geometry, stone(tlit, 1.7, 1, 0.8)));
-  });
+  {
+    const m = new THREE.InstancedMesh(blank, stone(lit, 2.7, 0, 1, true), 9);
+    m.frustumCulled = false;
+    bays.push([m, false]);
+    walls.push(m, still(new THREE.Mesh(blank, stone(elit, 2.4, 0, 1, true))));
+    seat.push(still(new THREE.Mesh(blank, stone(tlit, 1.7, 1, 0.8))));
+  }
   {
     const m = skyGlass(wbig);
     panes.push([m, 2.6]);
@@ -166,5 +165,19 @@ export function buildHall(hall, thr, tx) {
   };
   ground(TZ + 10, 440, fli, (x, z) => [(x + 8.6) / 17.2, -z / BAY]);
   ground(TZ - 12, TZ + 10, efl, (x, z) => [(x + 8.6) / 17.2, (TZ - z + 10) / 22]);
-  return flames;
+  return {
+    flames,
+    /** 받아 온 벽과 왕좌(GLTF)를 넣는다 */
+    fill(hall, throne) {
+      for (const [from, list] of [
+        [hall, walls],
+        [throne, seat],
+      ])
+        from.scene.traverse((o) => {
+          if (!o.isMesh) return;
+          if (list === walls) markFlags(o.geometry);
+          for (const m of list) m.geometry = o.geometry;
+        });
+    },
+  };
 }

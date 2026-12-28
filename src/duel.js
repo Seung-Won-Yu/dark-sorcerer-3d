@@ -1,7 +1,7 @@
 // 석상과 싸우기: 누구를 깨울지, 무엇이 누구에게 닿았는지, 양쪽에 남은 힘과 이기고 지는 장면을 맡는다.
 // 한 석상을 무너뜨리면 다음부터는 둘이 함께 덤빈다
 import * as THREE from 'three';
-import { Foe, Rubble, unpackFoe, BODY } from './foe.js';
+import { Foe, unpackFoe, BODY } from './foe.js';
 import { statueU } from './statue.js';
 import { t, either } from './lang.js';
 
@@ -51,7 +51,6 @@ const best = {
 export class Duel {
   constructor(app, buf) {
     this.app = app;
-    app.rubble = new Rubble(app.scene);
     app.hurt = (foe, act) => this.hurt(foe, act);
     app.fell = (foe, soft) => this.fell(foe, soft);
     app.may = (foe) => this.may(foe);

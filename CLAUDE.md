@@ -54,14 +54,33 @@ git config user.email "181206300+Seung-Won-Yu@users.noreply.github.com"
 ## 놓치기 쉬운 것
 
 - `index.html`의 importmap은 modulepreload보다 앞에 있어야 한다. 뒤에 있으면 느린 기기에서 새로고침할 때 열리지 않는다.
-- `compileAsync` 앞에 `setRenderTarget(composer.renderTarget1)`이 있어야 재질을 두 번 준비하지 않는다.
+- 화면은 자료를 받는 동안 삼각형 하나짜리 대역(`bodyDoubles`, `foeDoubles`, `clothDouble`)으로 재질을 미리 준비해 두고 연다(`src/warm.js`). 재질을 더하거나 형태에 값을 더하면 대역도 똑같이 고친다. 어긋나면 `demo.unready()`가 0이 아니고, 처음 그릴 때 화면이 멈칫한다.
+- 바닥 반사와 본 화면은 같은 `samples: 4`로 그려야 재질을 한 벌만 준비한다. 대신 면 끝에서 값이 음수나 무한대로 넘칠 수 있으니 `pow`에 넣기 전에 `max(…, 0.)`로 막는다. 안 막으면 바닥에 검은 얼룩이 생긴다.
 - `Material.clone()`은 `defines`를 옮기지 않는다.
 - 관절은 이중 사원수로 계산한다. 일반 방식으로 바꾸면 비틀리는 곳이 5 cm까지 어긋난다.
 - 등장 장면의 불빛은 `stage`와 `magicU.uDawn`, 불 끄기는 `hush`와 `DUSK`로만 조절한다.
-- 휴대폰은 `hero_s.bin`과 `tex/s/`를 받는다. 캐릭터나 그림을 바꾸면 두 벌을 같이 만든다.
+- 화면을 여는 데 필요한 것만 먼저 받는다. `hero.bin`에는 크게 움직이는 천 모양까지만 있고 자잘한 주름은 `hero_more.bin`으로 뒤에 온다. 휴대폰은 `hero_s.bin`과 `hero_s_more.bin`이다. 네 파일은 늘 같이 만든다.
+- 그림은 PC와 휴대폰 모두 `tex/s/`로 먼저 열고 뒤에서 선명하게 바꾼다. 그림을 바꾸면 세 벌을 같이 만든다.
+- 긴 일 사이에 쉴 때는 `setTimeout`이 아니라 `base.js`의 `breathe()`를 쓴다. 가려진 창에서는 타이머가 1초에 한 번으로 늦춰져 여는 데 30초가 넘게 걸린다.
 - 싸움의 세기는 `src/duel.js` 위쪽의 `BLOWS`, `WOUND`, `GENTLE`, `MEND`, `RELIEF`에 있다. 아무 공격이나 누를 때 석상 하나는 늘 이기고, 둘은 세 번에 두 번쯤 이기게 맞춰 두었다.
 - 카메라를 바꾸면 전에 안 보이던 천장이나 복도 끝의 흠이 드러난다. 위쪽과 양 끝도 찍어 본다.
 - 속도는 컴퓨터가 한가할 때, 두 판을 번갈아 재서 비교한다. 다른 무거운 프로그램이 돌면 같은 판도 9~40 ms로 흔들린다. 가려진 창에서는 화면 갱신이 줄어 틀리게 나온다.
+
+## 여는 시간
+
+처음 온 사람이 3D를 볼 때까지. 그래픽카드가 재질을 처음 준비하는 시간까지 넣어, 두 판을 번갈아 쟀다(2026-12-29, M4 Pro, Chrome).
+
+| 조건 | 전 | 후 |
+| --- | ---: | ---: |
+| PC 20 Mbps | 10.6초 | 3.1초 |
+| PC 300 Mbps | 6.0초 | 2.9초 |
+| 휴대폰 흉내(12 Mbps, 처리 속도 4분의 1) | 11.4초 | 3.9초 |
+
+지금은 재질을 준비하는 2.5초가 바닥이라, 받는 양을 더 줄여도 PC에서는 빨라지지 않는다. 해 보고 되돌린 것:
+
+- 소리 장치를 나중에 열기: 재질을 준비하는 중에 열면 0.1초가 아니라 0.29초를 막아 더 늦다. 코드보다 먼저 열면 첫 그림이 0.12초 늦다. 그래서 `main.js` 맨 앞에서 연다.
+- 결 무늬(`detailTexture`)를 준비를 건 뒤에 만들기: 빨라지지 않고 들쭉날쭉해진다.
+- 대역을 `visible`로 숨기며 하나씩 그리기: 딸린 빛까지 꺼져 재질을 모두 다시 준비한다. `layers`로 숨긴다.
 
 ## 시험할 때
 
@@ -91,12 +110,13 @@ for f in character shared web; do tar -xf tools/$f.tar -C tools && rm tools/$f.t
 1. `Blender -b tools/character/걷기_뛰기.blend -P tools/web/step1_lite.py -- 임시/lite.blend`
 2. `step3_magic.py`나 `step3_poise.py`처럼 자세를 적고 천을 계산해 `*.npz`로 남긴다. 끝에 `pose`를 붙이면 천 계산 없이 자세만 그림으로 본다.
 3. `step3_export.py`로 모든 동작을 묶어 `character.glb`와 `clips.json`을 만든다.
-4. `uvx --with numpy python tools/web/pack_hero.py 폴더 assets/hero.bin`, 이어서 `… assets/hero_s.bin 가볍게`
-5. `python3 tools/web/manifest.py`
+4. `uvx --with numpy python tools/web/pack_hero.py 폴더 임시/hero.bin`, 이어서 `… 임시/hero_s.bin 가볍게`
+5. `node tools/web/split_hero.mjs 임시/hero.bin assets/hero`, 이어서 `… 임시/hero_s.bin assets/hero_s`
+6. `python3 tools/web/manifest.py`
 
-그림은 `textures.py`, 성은 `pack_scene.py`, 석상은 `step6_foe.*`, 소리는 `step2_sound.py`와 `step4`·`step5`·`step7`·`step8`이 만든다. 쓰는 법은 파일 첫머리에 있다. `pack_scene.py`가 만드는 `throne.bin`에는 옛 석상이 붙박이로 서 있으므로, 이어서 `step6_foe.mjs`로 떼어 내야 지금 것과 같아진다. 이때 입력은 옛 커밋의 파일이 아니라 방금 만든 `assets/throne.bin`이어야 한다. 옛 파일을 넣으면 새로 고친 성이 되돌아간다.
+그림은 `textures.py`, 성은 `pack_scene.py`, 석상은 `step6_foe.*`, 소리는 `step2_sound.py`와 `step4`·`step5`·`step7`·`step8`이 만든다. 쓰는 법은 파일 첫머리에 있다. 성, 왕좌, 석상은 임시폴더에 만든 뒤 `node tools/web/pack_room.mjs 임시폴더 assets`로 줄여 적는다. `pack_scene.py`가 만드는 `throne.bin`에는 옛 석상이 붙박이로 서 있으므로, 먼저 `step6_foe.mjs`로 떼어 낸다. 이때 입력은 옛 커밋의 파일이 아니라 방금 만든 `throne.bin`이어야 한다. 옛 파일을 넣으면 새로 고친 성이 되돌아간다.
 
 ## 아직 못 한 것
 
-- 컴퓨터의 사파리에서 지금 판을 확인하지 못했다. 휴대폰에서는 잘 되는 것을 확인했지만 초당 장수는 재지 않았다.
+- 컴퓨터의 사파리 앱에서는 확인하지 못했다. 같은 엔진(WKWebView)으로는 1초에 열리는 것을 보았다. 휴대폰에서는 잘 되는 것을 확인했지만 초당 장수는 재지 않았다.
 - 손가락과 망토에는 뼈가 없다. 손 쥠과 천은 모양 바꾸기와 계산으로 한다.

@@ -6,7 +6,7 @@
 import { createSecureServer } from 'node:http2';
 import { execFileSync } from 'node:child_process';
 import { createHash, X509Certificate } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,10 +38,12 @@ execFileSync(
   ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', pem.key, '-out', pem.cert, '-days', '2', '-subj', '/CN=localhost'],
   { stdio: 'ignore' },
 );
-const cert = readFileSync(pem.cert),
+const key = readFileSync(pem.key),
+  cert = readFileSync(pem.cert),
   trust = createHash('sha256')
     .update(new X509Certificate(cert).publicKey.export({ type: 'spki', format: 'der' }))
     .digest('base64');
+rmSync(tmp, { recursive: true });
 const kept = new Map();
 function file(p) {
   if (!kept.has(p)) {
@@ -53,24 +55,21 @@ function file(p) {
   }
   return kept.get(p);
 }
-const server = createSecureServer(
-  { key: readFileSync(pem.key), cert, allowHTTP1: true, settings: { maxConcurrentStreams: 500 } },
-  (q, r) => {
-    const p = decodeURIComponent(q.url.split('?')[0]).slice(1) || 'index.html',
-      f = p.includes('..') ? null : file(p);
-    if (!f) {
-      r.writeHead(404);
-      return r.end();
-    }
-    r.writeHead(200, {
-      'content-type': TYPES[extname(p)] ?? 'application/octet-stream',
-      'cache-control': 'max-age=600',
-      'content-length': f.body.length,
-      ...(f.zip && { 'content-encoding': 'gzip' }),
-    });
-    r.end(f.body);
-  },
-);
+const server = createSecureServer({ key, cert, allowHTTP1: true, settings: { maxConcurrentStreams: 500 } }, (q, r) => {
+  const p = decodeURIComponent(q.url.split('?')[0]).slice(1) || 'index.html',
+    f = p.includes('..') ? null : file(p);
+  if (!f) {
+    r.writeHead(404);
+    return r.end();
+  }
+  r.writeHead(200, {
+    'content-type': TYPES[extname(p)] ?? 'application/octet-stream',
+    'cache-control': 'max-age=600',
+    'content-length': f.body.length,
+    ...(f.zip && { 'content-encoding': 'gzip' }),
+  });
+  r.end(f.body);
+});
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 
 /** 화면이 열린 때를 적어 둔다 */

@@ -74,6 +74,9 @@ export const hitAt = (n, o) => {
       c = Math.cos(S.head);
     return o.set(s * a + c * b, 0, c * a - s * b).normalize();
   };
+/** 하던 동작 A에서 동작 n으로 넘어갈 수 있는 때(초). 맞는 중에 또 맞는 것은 조금 더 이르다 */
+export const opens = (A, n) => (n === '피격' && HITS[A.n] ? HITS[A.n].again : A.free);
+/** 동작을 시작한다. 아직 넘어갈 수 없으면 잠깐 기억해 둔다. as: 맞는 동작을 골라 정할 때, own: 싸움의 장면이 스스로 부른 것 */
 export function attack(n, as, own) {
   if (!view.ready || (S.scene && !own && n !== '석상')) return; // 이기고 지는 장면 동안에는 제 할 일만 한다
   if (n === '왕좌') return throne();
@@ -84,7 +87,7 @@ export function attack(n, as, own) {
     if (S.sit.m === 'go' || S.sit.m === 'turn') S.sit = null;
     else if (n !== '불끄기' || S.sit.m !== 'on') return; // 앉은 채로는 손짓 하나만 한다
   }
-  if (S.att && !S.att.out && S.att.t < (n === '피격' && HITS[S.att.n] ? HITS[S.att.n].again : S.att.free)) {
+  if (S.att && !S.att.out && S.att.t < opens(S.att, n)) {
     S.next = { n, as, t: S.t };
     return;
   }

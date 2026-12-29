@@ -7,44 +7,51 @@ import { Motion } from './motion.js';
 import { Seams, setLeak } from './seam.js';
 import { sparks, breath } from './effects.js';
 
+/** 인물의 상태. 이름이 …W로 끝나는 것은 그 동작이 몸을 차지한 정도(0~1)로, 켜지고 꺼질 때 서서히 바뀐다 */
 export const S = {
+  t: 0, // 흐른 시간(초)
+  // 걸음
+  v: 0, // 앞으로 가는 빠르기(m/초)
+  bv: 0, // 뒷걸음의 빠르기
+  acc: 0, // 빨라지는 정도. 몸이 앞뒤로 기운다
+  head: 0, // 몸이 향한 쪽(라디안, 0이면 +z)
+  turn: 0, // 도는 빠르기
+  phase: 0, // 걸음 한 주기에서 지금(0~1)
+  bp: 0, // 뒷걸음의 phase
+  idle: 0, // 서 있는 동작의 시각
+  step: 0, // 제자리에서 돌며 발을 옮기는 정도
+  part: undefined, // 지금 섞는 동작의 이름. 바뀌면 새로 이어 붙인다
+  y: [0, 0], // 발을 바닥에 맞춘 높이(legs.js)
+  yv: [0, 0],
+  tn: null, // 크게 돌아서는 중
+  tnW: 0,
+  // 공격·맞기·마법
+  att: null, // 하고 있는 동작. acts.js의 begin이 만든다
+  attW: 0,
+  next: null, // 미리 눌러 둔 동작
+  id: 0, // 지금까지 시작한 동작의 수
+  stop: 0, // 부딪히는 순간 멎어 있는 시간
   fl: false, // 떠 있는가
   flW: 0,
-  ft: 0,
+  ft: 0, // 떠 있는 동작의 시각
   mg: 0, // 마법의 기운: 0이면 불빛이 주황, 1이면 온 방의 불이 녹색으로 바뀐다
   mgHold: 0,
   gone: 0, // 흩어진 정도(순간이동)
-  id: 0,
-  v: 0,
-  head: 0,
-  turn: 0,
-  phase: 0,
-  idle: 0,
-  lean: 0,
-  pitch: 0,
-  acc: 0,
-  att: null,
-  attW: 0,
-  look: 0,
-  nod: 0,
-  rest: 0,
-  alive: 0,
-  tn: null,
-  tnW: 0,
-  bv: 0,
-  bp: 0,
-  sit: null,
-  sitW: 0,
+  words: false, // 지난번에 외운 주문
   scene: null, // 싸움에서 이기거나 진 장면(win·lose)
+  // 왕좌
+  sit: null, // { m: go 걸어감, turn 돌아섬, down 앉음, on 앉아 있음, up 일어섬 }
+  sitW: 0,
   chin: false, // 왕좌에서 턱을 괴고 있는가
   chinW: 0,
-  words: false, // 지난번에 외운 주문
-  stop: 0, // 부딪히는 순간 멎어 있는 시간
+  // 가만히 있을 때
+  rest: 0, // 손을 놓은 지 지난 시간(초)
   bored: 12, // 이만큼(초) 가만히 서 있으면 망토를 젖힌다
-  step: 0,
-  y: [0, 0],
-  yv: [0, 0],
-  t: 0,
+  alive: 0, // 숨 쉬는 움직임의 세기
+  look: 0, // 고개를 옆으로 돌린 각
+  nod: 0, // 고개를 숙인 각
+  lean: 0, // 도는 쪽으로 기운 각
+  pitch: 0, // 앞뒤로 기운 각
 };
 export let motion, // 동작을 섞는 계산
   clips, // 동작마다 길이와 불씨 세기

@@ -36,14 +36,6 @@ class Shell:
     def at(s, T, x, z): fx = np.clip((x-s.x0)/s.dx, 0, T.shape[1]-1.001); fz = np.clip((z-s.z0)/s.dz, 0, T.shape[0]-1.001); i, j = fz.astype(int), fx.astype(int); fx = fx-j; fz = fz-i; return (T[i, j]*(1-fx)+T[i, j+1]*fx)*(1-fz)+(T[i+1, j]*(1-fx)+T[i+1, j+1]*fx)*fz
     def __call__(s, X, w):
         x, y, z = X[..., 0], X[..., 1], X[..., 2]; gx, gz = s.at(s.gx, x, z), s.at(s.gz, x, z); n = np.sqrt(1+gx*gx+gz*gz); d = (y-s.at(s.a, x, z))/n-s.m; hit = (d < 0) & (w > .5); e = np.where(hit, -d, 0)/n; X[..., 0] -= e*gx; X[..., 1] += e; X[..., 2] -= e*gz; return hit
-def selfpush(x, w, r, KDTree, skip=3):
-    """접힌 천끼리 파고들지 않게 밀어낸다"""
-    nv, nu = x.shape[:2]; P = x.reshape(-1, 3); kd = KDTree(len(P)); [kd.insert(p, i) for i, p in enumerate(P.tolist())]; kd.balance(); D = np.zeros_like(P); n = 0
-    for i, p in enumerate(P.tolist()):
-        for q, j, d in kd.find_range(p, r):
-            if abs(i//nu-j//nu) <= skip and abs(i % nu-j % nu) <= skip: continue
-            if d > 1e-6: D[i] += (P[i]-P[j])*(.5*(r-d)/d); n += 1
-    x += D.reshape(x.shape)*w[..., None]; return n
 def up2(X):
     """격자를 두 배로 촘촘하게(매끈한 보간)"""
     for ax in (0, 1):

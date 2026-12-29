@@ -60,4 +60,3 @@ class Inner:
         s.a = bl(bl(a, 0, 2), 1, 3, True)
     __call__ = Env.__call__
 CAPE = Inner()
-def under(R, m): return lambda h, t: np.minimum(R(h, t), CAPE(h, t)-m)

@@ -17,19 +17,6 @@ def blur(a, n=1):
     for _ in range(n):
         for ax in range(3): b = a.copy(); s0 = [slice(None)]*3; s1 = [slice(None)]*3; sm = [slice(None)]*3; s0[ax] = slice(2, None); s1[ax] = slice(None, -2); sm[ax] = slice(1, -1); b[tuple(sm)] = .5*a[tuple(sm)]+.25*(a[tuple(s0)]+a[tuple(s1)]); a = b
     return a
-def nets(F, lo, h):
-    """F>0 인 안쪽의 경계면을 사각형으로 뽑는다"""
-    I = F > 0; n = np.array(F.shape); acc = np.zeros(tuple(n-1)+(3,), np.float32); cnt = np.zeros(tuple(n-1), np.uint8); ix = np.ix_
-    for ax in range(3):
-        b, c = [q for q in range(3) if q != ax]; s0 = [slice(None)]*3; s1 = [slice(None)]*3; s0[ax] = slice(None, -1); s1[ax] = slice(1, None); X = np.argwhere(I[tuple(s0)] != I[tuple(s1)]); a0 = F[tuple(X.T)]; Y = X.copy(); Y[:, ax] += 1; a1 = F[tuple(Y.T)]; P = X.astype(np.float32); P[:, ax] += a0/(a0-a1)
-        for i in (0, 1):
-            for j in (0, 1): c_ = X.copy(); c_[:, b] -= i; c_[:, c] -= j; ok = (c_ >= 0).all(1) & (c_ < n-1).all(1); k = tuple(c_[ok].T); np.add.at(acc, k, P[ok]); np.add.at(cnt, k, 1)
-    cel = np.argwhere(cnt > 0); idx = np.full(tuple(n-1), -1, np.int32); idx[tuple(cel.T)] = np.arange(len(cel)); V = acc[tuple(cel.T)]/cnt[tuple(cel.T)][:, None]*h+lo; Q = []
-    for ax in range(3):
-        b, c = (ax+1) % 3, (ax+2) % 3; s0 = [slice(None)]*3; s1 = [slice(None)]*3; s0[ax] = slice(None, -1); s1[ax] = slice(1, None); X = np.argwhere(I[tuple(s0)] != I[tuple(s1)]); X = X[(X[:, b] > 0) & (X[:, c] > 0) & (X[:, b] < n[b]-1) & (X[:, c] < n[c]-1)]; q = []
-        for i, j in ((1, 1), (0, 1), (0, 0), (1, 0)): d = X.copy(); d[:, b] -= i; d[:, c] -= j; q.append(idx[tuple(d.T)])
-        q = np.stack(q, 1); fl = I[tuple(X.T)]; q[~fl] = q[~fl][:, ::-1]; Q.append(q)
-    return V, np.vstack(Q)
 def near(P, lo, n, h, R, mx):
     """점 구름까지의 정확한 거리(R칸 안쪽만)"""
     d2 = np.full(int(np.prod(n)), np.float32(mx*mx)); g = ((P-lo)/h).astype(np.float32); i0 = np.round(g).astype(np.int32); st = np.array([n[1]*n[2], n[2], 1]); b = i0@st; f = i0-g; w = np.arange(-R, R+1)
@@ -44,9 +31,6 @@ def cross(F, lo, h):
     I = F > 0; out = []
     for ax in range(3): s0 = [slice(None)]*3; s1 = [slice(None)]*3; s0[ax] = slice(None, -1); s1[ax] = slice(1, None); X = np.argwhere(I[tuple(s0)] != I[tuple(s1)]); a0 = F[tuple(X.T)]; Y = X.copy(); Y[:, ax] += 1; a1 = F[tuple(Y.T)]; X = X.astype(np.float32); X[:, ax] += a0/(a0-a1); out.append(X*h+lo)
     return np.vstack(out)
-def field(v, f, lo, n, h, r, t, sp=.0026):
-    """r보다 좁은 틈을 메우고 바깥으로 t만큼 두께를 준 부호 거리장(안쪽이 +)"""
-    R = int(np.ceil(r/h)); mx = r+h*.7; D = near(samples(v, f, sp), lo, n, h, R, mx); G = r-D; E = near(cross(G, lo, h), lo, n, h, R, mx); return np.where(G > 0, E, -E)-(r-t)
 def grid(v, f, h, m): p = v[np.unique(f)]; lo = p.min(0)-m; return lo, np.ceil((p.max(0)+m-lo)/h).astype(int)+1
 def big(V, Q, least): p = pieces(Q, len(V)); u, c = np.unique(p, return_counts=True); k = np.isin(p[Q[:, 0]], u[c > least]); ids, inv = np.unique(Q[k], return_inverse=True); return V[ids], inv.reshape(-1, 4)
 def smooth(v, q, n, lam=.5, mu=-.53, keep=None):

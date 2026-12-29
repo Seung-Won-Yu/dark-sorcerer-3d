@@ -80,7 +80,6 @@ for k in ("망토_", "치마_", "부츠_", "장갑_"):
     for n in L_: MO[n] = MO[n]/z[:, None, None]; NO[n] = NO[n]/z[:, None, None]
     for q in clips.values(): q["K"][k] = q["K"][k]*z
 GR = {"쇠A": ["가면", "흉갑", "어깨갑옷", "벨트", "장식판과체인", "지팡이"], "쇠B": ["팔사슬", "팔보호대", "정강이보호대"], "부츠": ["부츠"], "장갑": ["장갑"], "천C": ["튜닉", "가죽바지"], "치마": ["타일치마"], "자락": ["자락"], "망토": ["후드와망토"]}; MT = ["A", "B", "C", "눈", "불씨"]; GLOW = {"눈동자": "눈", "불씨": "불씨"}; meshes = []; mkey = []
-def strided(a, typ): return add(a, typ, 5120, True, 34962)
 for gn, L in GR.items():
     o_ = np.cumsum([0]+[len(GE[n]["V"]) for n in L]); cat = lambda k: np.concatenate([GE[n][k] for n in L]); P = np.concatenate([GE[n]["P"][GE[n]["V"]] for n in L]); at = {"POSITION": add(yup(P).astype(np.float32), "VEC3", 5126, target=34962, mm=True)}
     T = yup(cat("T")); t4 = np.concatenate([np.round(T*127), cat("S")[:, None]*127], 1).astype(np.int8); nn = i8(yup(cat("N"))); at["NORMAL"] = len(acc); add(nn, "VEC3", 5120, True, 34962); at["TANGENT"] = add(t4, "VEC4", 5120, True, 34962); uv = cat("uv").copy(); uv[:, 1] = 1-uv[:, 1]; at["TEXCOORD_0"] = add(np.round(np.clip(uv, 0, 1)*65535).astype(np.uint16), "VEC2", 5123, True, 34962); at["JOINTS_0"] = add(cat("J").astype(np.uint8), "VEC4", 5121, target=34962)

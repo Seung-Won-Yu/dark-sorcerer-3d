@@ -29,11 +29,6 @@ def spine(P, hi="Chest", w=(.045,.050,.035,.032)):
     z = P[:, 2]; i1 = [n for n, _ in SPN].index(hi); S_ = lambda i: ss(SPN[i][1]-w[i-1], SPN[i][1]+w[i-1], z); return {SPN[i][0]: (np.ones(len(z)) if i == 0 else S_(i))-(0. if i == i1 else S_(i+1)) for i in range(i1+1)}
 def bend(P, a, b, c, w):                                 # 관절 앞뒤를 나누는 부드러운 경계(두 마디의 이등분면)
     return ss(-w, w, (P-b)@un1(un1(b-a)+un1(c-b)))
-def mixw(*L):
-    o = {}
-    for k, W in L:
-        for n, v in W.items(): o[n] = o.get(n, 0)+k*v
-    return o
 def skirt(P, piece=None, g=1.):
     """허리에서 허벅지로 넘어간다. 앞은 허벅지를 많이, 뒤는 덜 따라간다"""
     fr = ss(.06, -.06, P[:, 1]); d = ss(1.125-.035*fr, .930-.080*fr, P[:, 2]); d = d*(.50+.50*fr)*g; L = ss(-.060, .060, P[:, 0]); L = L if piece is None else np.where(P[:, 1] < -.16, piece, L); return {"Hips": 1-d, "Thigh.L": d*L, "Thigh.R": d*(1-L)}

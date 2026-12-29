@@ -1,4 +1,4 @@
-// 자세가 정해진 뒤 매 프레임 하는 일: 고개·망토·발, 효과, 불빛, 카메라. 조작·동작·모델링 화면이 함께 쓴다
+// 자세가 정해진 뒤 매 프레임 하는 일: 고개·망토·발, 효과, 불빛, 카메라. 조작·전시·동작 보기가 함께 쓴다
 import * as THREE from 'three';
 import { V3, clamp, damp, lerp, smoothstep, wrap, lessMotion } from './base.js';
 import { view, camera, hero } from './screen.js';
@@ -42,7 +42,11 @@ function watching() {
   eyeTo.y += mouse.y * r * 0.7 - 1.7;
   return true;
 }
-/** 자세가 정해진 뒤의 일: 고개·망토·발·불빛·효과·카메라. 세 화면(조작·동작·모델링)이 함께 쓴다. cdt는 카메라에만 쓰는 실제 시간 */
+/**
+ * 자세가 정해진 뒤의 일: 고개·망토·발·불빛·효과·카메라. cdt는 카메라에만 쓰는 실제 시간.
+ * want 가려는가, busy 동작 중인가, bk 뒷걸음, still 왕좌에 몸을 맡겼는가, Q S.sit, diff 더 돌아야 할 각, air 떠 있는가,
+ * wm 걷는 정도, us 뛰는 정도, bw 뒷걸음의 정도, aw 동작의 정도(g는 1-aw), tw 돌아서는 정도, sw_ 앉은 정도, ix·iy 누른 방향
+ */
 export function finish(dt, { want, busy, bk, still, Q, diff, wm, bw, us, g, aw, tw, sw_, air, ix, iy }, cdt = dt) {
   // 도는 쪽으로 기울고, 고개가 먼저 간다
   S.lean = damp(S.lean, clamp(-S.turn * S.v * (air ? 0.026 : 0.017), -0.2, 0.2), air ? 3.5 : 6, dt);

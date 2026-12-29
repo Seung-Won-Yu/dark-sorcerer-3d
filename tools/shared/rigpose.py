@@ -73,10 +73,3 @@ def rig():
     o = b.objects[0]; bpy.context.scene.collection.objects.link(o); o.location = (0,0,0); ar = bpy.data.armatures.new("뼈대"); r = bpy.data.objects.new("뼈대", ar); bpy.context.scene.collection.objects.link(r); vl = bpy.context.view_layer; vl.objects.active = r; r.select_set(True); bpy.ops.object.mode_set(mode="EDIT")
     for n, (h, t) in bones().items(): e = ar.edit_bones.new(n); e.head = h; e.tail = t
     bpy.ops.object.mode_set(mode="OBJECT"); m = next(m for m in o.modifiers if m.type == "MULTIRES"); m.levels = 0; o.select_set(True); vl.objects.active = r; bpy.ops.object.parent_set(type="ARMATURE_AUTO"); am = next(m for m in o.modifiers if m.type == "ARMATURE"); am.use_deform_preserve_volume = True; o.modifiers.move(o.modifiers.find(am.name), len(o.modifiers)-1); print("가중치 없는 점", sum(1 for v in o.data.vertices if not v.groups)); return o, r
-def apply_pose(r, G, t=1.):
-    for n, pb in r.pose.bones.items():
-        k = n.split(".")[0]; s = n[len(k):]; k = "torso" if k.startswith("torso") else k.replace("foot_toe", "foot"); x = G[k+s if k != "torso" else "torso"]; m = np.eye(4); m[:3,:3] = x.r; m[:3,3] = x.t; pb.matrix = M(m.tolist()) @ pb.bone.matrix_local
-    bpy.context.view_layer.update()
-def evaluated(o, level, arm=True):
-    m = next(m for m in o.modifiers if m.type == "MULTIRES"); m.levels = m.render_levels = level; a = next(m for m in o.modifiers if m.type == "ARMATURE"); a.show_viewport = arm; bpy.context.view_layer.update(); me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get())); a.show_viewport = True; return me
-def sets(me): a = np.empty(len(me.polygons), int); me.attributes[".sculpt_face_set"].data.foreach_get("value", a); return a

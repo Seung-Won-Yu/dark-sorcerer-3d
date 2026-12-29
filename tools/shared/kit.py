@@ -97,9 +97,6 @@ def tubeg(name, L, R, h0, h1, res, mat, relief, th=(0, 360), mir=True, proxy=Tru
 def starz(x, y, R, r2, b1, b2, h):
     """능선이 선 팔각별(형상)"""
     r = np.hypot(x, y); an = np.arctan2(y, x); f = lambda q, tip, b: np.where(r*np.cos(q) < tip, np.clip(b*(1-r*np.cos(q)/tip)-r*np.sin(q), 0, None), 0); a4 = np.abs(np.angle(np.exp(4j*an)))/4; a8 = np.abs(np.angle(np.exp(4j*(an+math.pi/4))))/4; return np.maximum(np.maximum(f(a4, R, b1)/b1, f(a8, r2, b2)/b2*.85)*h, np.sqrt(np.clip(1-(r/(b1*.85))**2, 0, 1))*h*1.1)
-def flute(S_, n, v, lo, hi, d, arch=.012):
-    """날이 선 세로 홈(플루팅): 양 끝은 둥글게 닫힌다"""
-    q = 2*np.abs((S_*n) % 1-.5); return -d*(1-q**2)*ss(0, .012, v-lo-arch*q**2)*ss(0, .012, hi-arch*q**2-v)
 def box(u, v, w, h, r=0.): a = np.abs(u)-w+r; b = np.abs(v)-h+r; return np.minimum(np.maximum(a, b), 0)+np.hypot(np.maximum(a, 0), np.maximum(b, 0))-r
 def up(d, h, w=.0008): return h*(1-ss(-w, w, d))
 def groove(d, w, h): return -h*(1-ss(w*.35, w, np.abs(d)))
@@ -110,11 +107,6 @@ def vnz(p, sc, seed=0):
         for b in (0, 1):
             for c in (0, 1): n = (i[..., 0]+a)*73856093 ^ (i[..., 1]+b)*19349663 ^ (i[..., 2]+c)*83492791 ^ (seed*2654435761); n = (n*(n*n*15731+789221)+1376312589) & 0x7fffffff; r = r+(n/0x7fffffff)*(f[..., 0] if a else 1-f[..., 0])*(f[..., 1] if b else 1-f[..., 1])*(f[..., 2] if c else 1-f[..., 2])
     return r
-def bars(u, v, n, gap, w, h, dz, depth, slope=.55):
-    """이 인물의 문장: 가운데가 가장 긴 세로 틈 묶음"""
-    z = np.zeros_like(u)
-    for i in range(n): c = (i-(n-1)/2)*gap; k = abs(c); z = z+groove(np.maximum(box(u-c, v+k*slope*0, w, h-k*slope, w), 0), w*.55, depth)*1.
-    return z+0*dz
 GROUP = [("마스크", ("마스크", "투구")), ("속두건", ("속두건",)), ("어깨갑옷", ("견갑",)), ("팔보호대", ("상완갑", "팔꿈치", "완갑", "손목판", "손등판")), ("장갑", ("장갑",)), ("팔속옷", ("팔감은천", "아마띠")), ("흉갑", ("튜닉", "가슴판", "조각가슴", "끈가슴", "목")), ("하의갑옷", ("속자락", "겉자락", "치마판", "뒤치마판", "조각치마", "끈치마", "옆판")), ("벨트", ("벨트", "버클")), ("가죽바지", ("다리",)), ("정강이보호대", ("무릎", "정강이")), ("부츠", ("발", "뒤꿈치", "밑창")), ("장식판과체인", ("장식판", "체인")), ("후드", ("후드", "어깨천")), ("망토", ("망토",))]
 def group(n): n = n[3:] if n.startswith("리벳_") else n; return next((g for g, k in GROUP if n.startswith(k)), None)
 def rivets():
@@ -201,12 +193,3 @@ def m_tool(name, col, worn, r=(.40,.62), grain=520, dk=.16, var=.55, inlay=None)
         t.set(Base_Color=c)
     return t
 GOLD1, GOLD2 = (.36,.25,.10), (.78,.60,.31)
-def rich(t, plain, tile=.27):
-    """천에 금실 자수(띠·문장)와 은은한 다마스크를 얹는다. 작업 창용 출력도 같은 문양을 쓴다."""
-    eh, eg, eb = engrave(t); u = t.xyz(t.n("UVMap").outputs[0]); dm = tex(t, IMG["damask"], t.math("DIVIDE", u[0], tile), t.math("DIVIDE", u[1], tile)) if tile else None; ng = t.math("SUBTRACT", 1., eg); src = t.b.inputs["Base Color"].links[0].from_socket; nl = t.b.inputs["Normal"].links; no = nl[0].from_socket if nl else None; c = src
-    if dm: dk = t.math("MULTIPLY", dm[1], ng); c = t.mix(t.math("MULTIPLY", dk, .50), c, tuple(q*.84 for q in plain)); ro0 = t.mixf(dk, .95, .66)
-    else: ro0 = .95
-    nz = t.noise(t.n("UVMap").outputs[0], 1100, 2, .6); c = t.mix(t.math("MULTIPLY", eb, .30), c, tuple(q*.45 for q in plain)); t.set(Base_Color=t.mix(eg, c, t.mix(nz, GOLD1, GOLD2)), Metallic=t.math("MULTIPLY", eg, .85), Roughness=t.mixf(eg, ro0, .42)); h = t.math("ADD", eh, t.math("MULTIPLY", nz, t.math("MULTIPLY", eg, .25))); t.set(Normal=t.bump(h, .0016, .9, no) if no else t.bump(h, .0016, .9))
-    with Screen(t):
-        c = t.mix(t.math("MULTIPLY", t.math("MULTIPLY", dm[1], ng), .5), plain, tuple(q*.89 for q in plain)) if dm else plain; c = t.mix(t.math("MULTIPLY", eb, .30), c, tuple(q*.45 for q in plain)); t.set(Base_Color=t.mix(eg, c, (.56,.415,.19)), Metallic=t.math("MULTIPLY", eg, .85), Roughness=t.mixf(eg, ro0, .42), Specular_IOR_Level=.25, Sheen_Weight=.10, Normal=t.bump(eh, .0016, .9))
-    return t

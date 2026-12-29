@@ -93,7 +93,6 @@ ZE, ZW = 1.285, 1.035                                                # 팔꿈치
 HE, HW = hA(ZE), hA(ZW)
 def EAR(h, t): return np.clip(EA(np.clip(h, EA.h[0], EA.h[-1]), t), .030, .088)
 def slim(h): return np.interp(h, [hA(1.50), hA(1.40), HE-.05, HE, HE+.05, hA(1.12), HW, HW+.05], [-.004, -.006, -.005, -.006, -.010, -.010, -.004, -.004])
-def EM(h, t): e = EAR(h, t); return e*.55+e.mean()*.45+slim(h) if np.ndim(e) else e                  # 사슬 소매: 요철을 고르게
 def arms():
     def Em(h, t): m = np.interp(h, EA.h, EA.a.mean(1)); return np.clip(.5*EAR(h, t)+.5*m, .034, .080)+slim(h)
     tubeg("사슬소매L", LA, Em, hA(1.618), HW-.050, .00125, "사슬", mail(58, .0072), ends=.002)

@@ -1,20 +1,5 @@
 from base import *
 R0, Y0 = .085, -.015                                        # 가면 원통 좌표: s = 각도*R0
-def m_skin():
-    t = T("피부"); p = t.attr("rest", "Vector"); x, y, z = t.xyz(p); ax = t.math("ABSOLUTE", x)
-    n1 = t.noise(p, 38, 6, .6); n2 = t.noise(p, 9, 4); n3 = t.noise(p, 260, 4, .6)
-    c = t.mix(t.mr(n1, .35, .68), (.610,.410,.315), (.560,.350,.262)); c = t.mix(t.mr(n2, .45, .72, 0, .35), c, (.640,.450,.350))
-    g = lambda u, v, w: t.math("EXPONENT", t.math("MULTIPLY", t.math("ADD", t.math("POWER", t.math("DIVIDE", u, w), 2.), t.math("POWER", t.math("DIVIDE", v, w), 2.)), -1.))
-    ch = g(t.math("SUBTRACT", ax, .046), t.math("SUBTRACT", z, 1.533), .022); ns = g(x, t.math("SUBTRACT", z, 1.537), .013); ey = g(t.math("SUBTRACT", ax, .033), t.math("SUBTRACT", z, 1.570), .016)
-    c = t.mix(t.math("MULTIPLY", t.math("ADD", ch, ns, clamp=True), .38), c, (.52,.215,.165)); c = t.mix(t.math("MULTIPLY", ey, .62), c, (.285,.120,.110))
-    sp = t.mr(t.voro(p, 330), .16, .05); c = t.mix(t.math("MULTIPLY", sp, t.mr(t.noise(p, 30, 2), .52, .66, 0, .38)), c, (.23,.095,.055))
-    lip = t.attr("lip"); c = t.mix(t.math("MULTIPLY", lip, t.mr(n1, .2, .8, .62, .92)), c, (.375,.165,.140))
-    beard = t.attr("beard"); c = t.mix(t.math("MULTIPLY", beard, .20), c, (.200,.165,.155))
-    r = t.mixf(t.mr(n2, .3, .7), .43, .54); r = t.mixf(lip, r, .33)
-    t.set(Base_Color=c, Roughness=r, Subsurface_Weight=1., Subsurface_Scale=.0036, Subsurface_Radius=(1.,.32,.17), Specular_IOR_Level=.46, Coat_Weight=.06, Coat_Roughness=.28)
-    pore = t.mr(t.voro(p, 1050), .0, .55); fine = t.voro(p, 620, "DISTANCE_TO_EDGE"); lipl = t.noise(t.vm(p, (1500, 300, 160)), 1., 3)
-    h = t.math("ADD", t.math("MULTIPLY", pore, .55), t.math("ADD", t.math("MULTIPLY", t.mr(fine, 0, .12), .28), t.math("MULTIPLY", n3, .55))); h = t.mixf(lip, h, t.math("MULTIPLY", lipl, 1.6))
-    t.set(Normal=t.bump(h, .00026, .85))
 def _vm(s, v, sc): x = s.n("VectorMath", operation="MULTIPLY"); s.l(v, x.inputs[0]); x.inputs[1].default_value = sc; return x.outputs[0]
 T.vm = _vm
 def m_mask():
@@ -32,13 +17,6 @@ def m_mask():
 def _wob(s, p, sc, a):
     n = s.n("TexNoise"); s.l(p, n.inputs[0]); n.inputs["Scale"].default_value = sc; q = s.n("VectorMath", operation="MULTIPLY_ADD"); s.l(n.outputs[1], q.inputs[0]); q.inputs[1].default_value = (a, a, a); s.l(p, q.inputs[2]); return q.outputs[0]
 T.wob = _wob
-def m_eye():
-    t = T("안구"); p = t.n("TexCoord").outputs["Object"]; x, y, z = t.xyz(p); rr = t.math("SQRT", t.math("ADD", t.math("POWER", x, 2.), t.math("POWER", z, 2.))); q = t.math("DIVIDE", rr, .0063)
-    ph = t.math("ARCTAN2", z, x); cv = t.n("CombineXYZ"); t.l(t.math("MULTIPLY", t.math("COSINE", ph), 9.), cv.inputs[0]); t.l(t.math("MULTIPLY", t.math("SINE", ph), 9.), cv.inputs[1]); t.l(t.math("MULTIPLY", q, 1.3), cv.inputs[2]); fb = t.noise(cv.outputs[0], 1.6, 5, .65)
-    iris = t.mix(t.mr(fb, .34, .66), (.050,.052,.075), (.300,.295,.370)); iris = t.mix(t.mr(q, .60, .36, 0, .65), iris, (.270,.165,.085)); iris = t.mix(t.mr(q, .80, 1.0), iris, (.018,.018,.026)); iris = t.mix(t.mr(q, .325, .300), iris, (0.,0.,0.))
-    ve = t.mr(t.voro(t.wob(p, 260, .002), 420, "DISTANCE_TO_EDGE"), .035, .0); sc = t.mix(t.math("MULTIPLY", ve, t.mr(q, 1.15, 1.9, .05, .55)), (.700,.640,.590), (.460,.090,.065)); sc = t.mix(t.mr(q, 1.2, 2.0, 0, .5), sc, (.560,.340,.290))
-    ii = t.mr(q, 1.06, .97); t.set(Base_Color=t.mix(ii, sc, iris), Roughness=.32, Subsurface_Weight=t.mixf(ii, .5, 0.), Subsurface_Scale=.0015, Specular_IOR_Level=.3)
-    t = T("각막"); g = t.n("BsdfGlass"); g.inputs["Roughness"].default_value = 0.; g.inputs["IOR"].default_value = 1.376; tr = t.n("BsdfTransparent"); lp = t.n("LightPath"); mx = t.n("MixShader"); f = t.math("MAXIMUM", lp.outputs["Is Shadow Ray"], lp.outputs["Is Diffuse Ray"]); t.l(f, mx.inputs[0]); t.l(g.outputs[0], mx.inputs[1]); t.l(tr.outputs[0], mx.inputs[2]); t.l(mx.outputs[0], t.out.inputs[0])
 def eyes(target):
     H = head_mat()
     for s, c in EYE.items():

@@ -81,13 +81,13 @@ export function lensTo(dt) {
 }
 
 /** 자세를 섞어 만드는 천. 그리기 직전에 한 번씩 계산한다 */
-export const blends = [],
-  blendCloth = () => {
-    const a = renderer.shadowMap.autoUpdate;
-    renderer.shadowMap.autoUpdate = false;
-    for (const b of blends) b.run();
-    renderer.shadowMap.autoUpdate = a;
-  };
+export const blends = [];
+const blendCloth = () => {
+  const a = renderer.shadowMap.autoUpdate;
+  renderer.shadowMap.autoUpdate = false;
+  for (const b of blends) b.run();
+  renderer.shadowMap.autoUpdate = a;
+};
 export function draw(dt) {
   blendCloth();
   mirror.render(camera, dt ?? 1, view.name !== 'model');

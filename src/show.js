@@ -1,11 +1,19 @@
 // 전시 화면: 어두운 성에서 눈빛부터 켜지는 등장 장면과, 부위마다 다가가 보는 다섯 자리.
 // 몸은 조작 화면과 같은 계산으로 움직이고, 여기서는 카메라와 불빛만 지휘한다
 import * as THREE from 'three';
+import { $, clamp, damp, lerp, smoothstep, wrap, lessMotion } from './base.js';
+import { view, camera, hero, lens } from './screen.js';
+import { SEAT } from './ground.js';
+import { cam, ptr } from './follow.js';
+import { sound } from './audio.js';
+import { storm } from './effects.js';
+import { S, motion, bones, seams, tipAt } from './hero.js';
+import { attack, rise, silence } from './acts.js';
+import { stage, dispel } from './room.js';
+import { mouse } from './finish.js';
 import { t as say } from './lang.js';
 
-const $ = (id) => document.getElementById(id),
-  { clamp, damp, lerp, smoothstep, smootherstep } = THREE.MathUtils,
-  wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)),
+const { smootherstep } = THREE.MathUtils,
   FULL = { room: 1, win: 1, body: 1, eye: 1, turn: 0, key: 1, moon: 1, fire: 1, guard: 1 },
   DARK = { room: 0, win: 0, body: 0 },
   HALL = [0, 0, -11]; // 전시하는 자리: 화로 넷 가운데
@@ -84,9 +92,8 @@ const EYES = 0.5,
   RISE = 6.9;
 
 /** 화면과 단추를 잇고, 화면을 바꾸는 쪽(views.js)이 부를 함수를 돌려준다 */
-export function setupShow(app) {
-  const { S, cam, view, ptr, hero, stage, storm, camera, lessMotion, motion, SEAT, mouse } = app,
-    body = document.body,
+export function setupShow() {
+  const body = document.body,
     A = new THREE.Vector3(),
     T = new THREE.Vector3();
   const G = {
@@ -154,7 +161,7 @@ export function setupShow(app) {
   function aimOf(p, out) {
     if (p.tip)
       out
-        .copy(app.tipAt())
+        .copy(tipAt())
         .sub(hero.position)
         .setY(out.y - 0.04);
     else out.set(...p.at);
@@ -196,7 +203,7 @@ export function setupShow(app) {
     G.t = G.out = G.i = G.glow = 0;
     G.hold = hold;
     body.toggleAttribute('data-hold', hold);
-    if (!hold) app.sound()?.music?.open();
+    if (!hold) sound.music?.open();
     G.rose = false;
     Object.assign(S, { sit: { m: 'on', t: 0 }, sitW: 1, last: 'on', lastT: 0, head: 0, chin: true, chinW: 1 });
     hero.position.copy(SEAT);
@@ -210,12 +217,12 @@ export function setupShow(app) {
     Object.assign(S, { sit: null, sitW: 0, chin: false, chinW: 0, att: null, attW: 0, head: 0, look: 0, nod: 0, rest: 1 });
     hero.position.set(...HALL);
     motion.cut();
-    app.dispel();
+    dispel();
     Object.assign(stage, FULL, DARK, { front: -1e3 });
     G.phase = 'stop';
     G.hold = false;
     body.removeAttribute('data-hold');
-    app.sound()?.music?.close();
+    sound.music?.close();
     G.i = 0;
     now.yaw = STOPS[0].yaw;
     go(0, true);
@@ -226,7 +233,7 @@ export function setupShow(app) {
     G.hold = false;
     G.t = 0;
     body.removeAttribute('data-hold');
-    app.sound()?.music?.open();
+    sound.music?.open();
   }
   function skip() {
     if (G.phase !== 'intro') return;
@@ -238,7 +245,7 @@ export function setupShow(app) {
   }
   function introStep(dt) {
     // 느린 기기에서는 장면이 밀리므로 등장 곡의 시각을 따라잡는다. 박자와 타격이 어긋나지 않는다
-    const late = (app.sound()?.music?.clock ?? 0) - G.t - dt;
+    const late = (sound.music?.clock ?? 0) - G.t - dt;
     if (late > 0.03) dt += late;
     G.t += dt;
     const t = G.t;
@@ -258,7 +265,7 @@ export function setupShow(app) {
     stage.eye = Math.max(stage.eye, G.glow);
     let z = 0;
     for (const [at, front] of FIRES) {
-      if (t >= at && t - dt < at) app.sound()?.play('손뻗기', { gain: 0.35, rate: 1.3 });
+      if (t >= at && t - dt < at) sound.play('손뻗기', { gain: 0.35, rate: 1.3 });
       z = lerp(z, front, smoothstep(t, at, at + 0.6));
     }
     stage.front = t < CUT ? 6 : z;
@@ -274,14 +281,14 @@ export function setupShow(app) {
         ],
         { bolt: 1, fade: 3.6 },
       ); // 홀이 처음 보이는 순간
-      app.sound()?.play('천둥', { delay: 0.7, gain: 0.9 });
+      sound.play('천둥', { delay: 0.7, gain: 0.9 });
     }
     stage.body = 0.1 * smoothstep(t, 3, 4.4) + 0.45 * smoothstep(t, 4.5, 5.8) + 0.45 * smoothstep(t, 6, 8.2);
-    if (at(WORDS) && !G.out) G.words = app.sound()?.play('등장말', { gain: 0.9 });
+    if (at(WORDS) && !G.out) G.words = sound.play('등장말', { gain: 0.9 });
     if (t >= RISE && !G.rose) {
       G.rose = true;
-      app.rise();
-      app.sound()?.play('천', { delay: 0.6, gain: 0.9, rate: 0.9 });
+      rise();
+      sound.play('천', { delay: 0.6, gain: 0.9, rate: 0.9 });
     }
     if (G.rose && !S.sit && !G.out) {
       G.rest += dt;
@@ -299,7 +306,7 @@ export function setupShow(app) {
   function introCamera() {
     const t = G.t;
     if (t < CUT || G.hold) {
-      app.bones.Head.getWorldPosition(now.at).y += 0.07;
+      bones.Head.getWorldPosition(now.at).y += 0.07;
       camera.position.set(0.16, now.at.y - 0.16, now.at.z + 2.15 - (G.hold ? 0 : 0.13 * t));
       now.fov = 21;
       now.box = 0.6;
@@ -328,15 +335,15 @@ export function setupShow(app) {
     if (moving) return;
     G.wait -= dt;
     if (to.cast && !S.att && !S.mg && G.wait <= 0) {
-      app.attack('마법진');
+      attack('마법진');
       G.wait = 2.6;
     }
     if (to.name === '가슴 갑옷' && !S.att && G.wait <= 0) {
-      app.swell();
+      seams.swell();
       G.wait = 9;
     }
     if (to.name === '망토' && !S.att && G.wait <= 0) {
-      app.attack('망토젖히기');
+      attack('망토젖히기');
       G.wait = 5;
     }
   }
@@ -390,7 +397,7 @@ export function setupShow(app) {
       wide = w > h * 1.1,
       talk = G.phase === 'stop' ? 1 : 0,
       f = 2 * Math.atan(Math.tan((now.fov * Math.PI) / 360) * Math.max(1, (now.box * h) / w));
-    app.lens((f * 180) / Math.PI, wide ? -0.13 * w * talk : 0, wide ? 0 : 0.1 * h * talk);
+    lens((f * 180) / Math.PI, wide ? -0.13 * w * talk : 0, wide ? 0 : 0.1 * h * talk);
   }
 
   // ───────── 조작: 화살표·Space, 휠, 밀기
@@ -444,15 +451,15 @@ export function setupShow(app) {
   $('enter').addEventListener('click', enter);
   $('next').addEventListener('click', () => step(1));
   $('replay').addEventListener('click', () => {
-    app.dispel();
-    app.silence();
+    dispel();
+    silence();
     Object.assign(S, { att: null, attW: 0 });
     intro();
   });
 
   function close() {
     clearTimeout(later);
-    if (G.phase === 'intro') app.sound()?.music?.close();
+    if (G.phase === 'intro') sound.music?.close();
     G.words?.stop();
     body.removeAttribute('data-hold');
     G.hold = false;

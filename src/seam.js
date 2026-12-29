@@ -1,10 +1,9 @@
 // 갑옷 틈의 빛: 마법을 쓰면 갑옷 안에 찬 기운이 판과 판 사이로 새어 나온다.
 // 틈의 자리는 따로 그리지 않고 구운 그늘 그림에서 가장 어두운 자리를 쓴다. 팔 안쪽처럼 틈이 아닌데 넓게 어두운 곳은 뺀다
 import * as THREE from 'three';
+import { clamp, damp, smoothstep, rnd } from './base.js';
 import { magicU, tint } from './magic.js';
 
-const { damp, clamp, smoothstep } = THREE.MathUtils,
-  rnd = (a, b) => a + Math.random() * (b - a);
 /** 부품마다 빛이 새는 정도. 없는 부품은 새지 않는다. 가면은 양 볼의 홈에서만 샌다 */
 const LEAK = {
   가면: 1.5,

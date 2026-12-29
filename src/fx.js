@@ -1,7 +1,7 @@
 import * as THREE from 'three';
+import { rnd } from './base.js';
 import { magicU, WITCH } from './magic.js';
 import { stormU, STORM } from './storm.js';
-const rnd = (a, b) => a + Math.random() * (b - a);
 
 /** 불티: 움직이는 쪽으로 길게 늘어난다. hue 0 불, 1 푸른 번개, 2 녹색 마법. 앞 AMB개는 공중에 떠다닌다 */
 export class Sparks {

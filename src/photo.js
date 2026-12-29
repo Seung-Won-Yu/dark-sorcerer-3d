@@ -1,17 +1,19 @@
 // 사진 찍기: 시간을 멈춘 채 카메라만 움직여 고르고, 화면보다 크게 다시 그려 저장한다
 import * as THREE from 'three';
+import { $, TZ, clamp } from './base.js';
+import { view, camera, hero, renderer, resize, sizeTo, draw } from './screen.js';
+import { rig } from './light.js';
 import { t } from './lang.js';
 
-const $ = (id) => document.getElementById(id),
-  { clamp } = THREE.MathUtils,
-  SHAPE = { full: 0, square: 1, tall: 9 / 16 }, // 가로÷세로. 0이면 화면 그대로
+const SHAPE = { full: 0, square: 1, tall: 9 / 16 }, // 가로÷세로. 0이면 화면 그대로
   UP = new THREE.Vector3(0, 1, 0),
   v = new THREE.Vector3();
 
-/** app: main.js가 넘겨 주는 카메라·인물·빛틀과 그리는 함수들 */
-export function setupPhoto(app) {
-  const { camera, hero, rig, renderer, view } = app,
-    box = $('photo'),
+/** 사진 화면. 준비가 끝난 뒤에 생긴다 */
+export let photo;
+/** busy: 지금 사진을 찍을 수 없는가 */
+export function setupPhoto(busy) {
+  const box = $('photo'),
     pad = $('lens'),
     said = $('shotsaid'),
     fine = matchMedia('(hover: hover) and (pointer: fine)'),
@@ -39,7 +41,7 @@ export function setupPhoto(app) {
   }
 
   function open(e) {
-    if (P.on || (view.name === 'show' && app.busy())) return;
+    if (P.on || (view.name === 'show' && busy())) return;
     P.on = true;
     back = e?.detail > 0 ? null : document.activeElement; // 마우스로 열었으면 초점을 돌려주지 않는다. Space가 이 단추를 다시 누르게 된다
     camera.getWorldDirection(v);
@@ -75,7 +77,7 @@ export function setupPhoto(app) {
     keys.clear();
     box.hidden = true;
     delete document.body.dataset.photo;
-    app.resize();
+    resize();
     if (back?.matches?.('#shot')) back.focus({ preventScroll: true });
   }
 
@@ -101,7 +103,7 @@ export function setupPhoto(app) {
     if (v.y < 0) d = Math.min(d, Math.max(P.at.y - 0.1, 0.05) / -v.y); // 바닥 아래로 내려가지 않는다
     if (view.name !== 'model') {
       if (v.x) d = Math.min(d, (8.2 - Math.sign(v.x) * P.at.x) / Math.abs(v.x));
-      if (v.z < 0) d = Math.min(d, Math.max((app.back - P.at.z) / v.z, 0.3));
+      if (v.z < 0) d = Math.min(d, Math.max((TZ - 11.1 - P.at.z) / v.z, 0.3));
     }
     camera.position.copy(P.at).addScaledVector(v, d);
     camera.up.copy(UP);
@@ -127,12 +129,12 @@ export function setupPhoto(app) {
     let blob = null;
     try {
       lens((Math.atan(Math.tan((P.fov * Math.PI) / 360) * (h / innerHeight)) * 360) / Math.PI, w / h);
-      app.sizeTo(W, H);
-      app.draw();
+      sizeTo(W, H);
+      draw();
       const done = new Promise((ok) => renderer.domElement.toBlob(ok, 'image/png')); // 그린 바로 그 순간에 부탁해야 그림이 남아 있다
-      app.resize();
+      resize();
       step(0);
-      app.draw();
+      draw();
       box.classList.remove('snap');
       void box.offsetWidth;
       box.classList.add('snap');
@@ -221,7 +223,7 @@ export function setupPhoto(app) {
       layout();
     }),
   );
-  return {
+  photo = {
     get on() {
       return P.on;
     },

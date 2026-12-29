@@ -1,14 +1,11 @@
 // 석상과 싸우기: 누구를 깨울지, 무엇이 누구에게 닿았는지, 양쪽에 남은 힘과 이기고 지는 장면을 맡는다.
 // 한 석상을 무너뜨리면 다음부터는 둘이 함께 덤빈다
 import * as THREE from 'three';
+import { $, V3, clamp, damp, wrap } from './base.js';
 import { Foe, BODY } from './foe.js';
 import { statueU } from './statue.js';
 import { t, either } from './lang.js';
 
-const $ = (id) => document.getElementById(id),
-  { clamp, damp } = THREE.MathUtils,
-  V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
-  wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 /** 주인의 공격이 석상에 닿는 거리(m)·각도와 깎는 힘. 맞는 순간이 두 번이면 차례로 */
 const BLOWS = {
   베기: [
@@ -48,7 +45,11 @@ const best = {
   },
 };
 
-export class Duel {
+/** 지금의 싸움. 석상 자료를 받은 뒤에 생긴다 */
+export let duel = null;
+export const raise = (app, kit) => (duel = new Duel(app, kit));
+
+class Duel {
   constructor(app, kit) {
     this.app = app;
     app.hurt = (foe, act) => this.hurt(foe, act);

@@ -1,6 +1,7 @@
 // 왕좌 양옆 석상: 잠들어 서 있다가 깨어나 받침에서 내려와 싸우고, 금이 가다 조각나 무너진다.
 // 몸은 주인의 형상을 돌로 깎은 것이라 뼈대와 동작을 함께 쓴다. 자료는 tools/web/step6_foe.*가 만들고 src/pack.js가 푼다
 import * as THREE from 'three';
+import { V3, clamp, damp, lerp, smoothstep, wrap, rnd } from './base.js';
 import { Motion } from './motion.js';
 import { WITCH, magicU } from './magic.js';
 import { STORM, stormU } from './storm.js';
@@ -8,10 +9,6 @@ import { skinU } from './skin.js';
 import { AT } from './statue.js';
 import { triangle } from './warm.js';
 
-const { clamp, damp, smoothstep, lerp } = THREE.MathUtils,
-  V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z),
-  rnd = (a, b) => a + Math.random() * (b - a),
-  wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const SIZE = 1.92, // 주인의 1.92배, 약 4 m
   STAND = 1.2, // 받침 높이
   TILT = THREE.MathUtils.degToRad(20), // 홀 가운데 쪽으로 튼 각

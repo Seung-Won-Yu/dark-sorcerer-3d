@@ -1,9 +1,9 @@
 // 왕좌 양옆 석상의 눈: 주인이 다가오거나 앉거나 불을 끄면 뜨고, 번개가 친 뒤 잠깐 남는다
 import * as THREE from 'three';
+import { clamp, damp } from './base.js';
 import { WITCH, magicU } from './magic.js';
 
-const { damp, clamp } = THREE.MathUtils,
-  A = THREE.MathUtils.degToRad(20); // 석상이 홀 가운데 쪽으로 튼 각
+const A = THREE.MathUtils.degToRad(20); // 석상이 홀 가운데 쪽으로 튼 각
 /** 두 석상 눈의 밝기와, 주인에게 맞서는 푸른빛의 정도 [왼쪽(-x), 오른쪽(+x)] */
 export const statueU = { uEyes: { value: new THREE.Vector2() }, uFoe: { value: new THREE.Vector2() } };
 export const AT = [-1, 1].map((s) => new THREE.Vector3(s * 4.15, 4.71, -27.75));

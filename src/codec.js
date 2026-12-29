@@ -152,7 +152,7 @@ export function parents(index, n) {
   return P;
 }
 /** 먼저 나온 이웃들의 평균 */
-export function mean(a, from, v, P) {
+function mean(a, from, v, P) {
   const o = v * 4,
     p = P[o];
   if (p < 0) return 0;

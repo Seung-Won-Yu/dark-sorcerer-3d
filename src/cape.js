@@ -2,6 +2,7 @@
 // 망토를 성긴 그물로 나눠 매듭마다 관성·공기 저항·돌풍을 셈하고, 셰이더가 그 어긋남을 매끄럽게 이어 읽는다.
 // 곧게 걷고 뛰는 동안의 나부낌은 이미 천 모양에 들어 있으므로, 여기서는 그보다 더하거나 덜한 만큼만 다룬다
 import * as THREE from 'three';
+import { clamp, lerp } from './base.js';
 import { windU } from './life.js';
 
 const COLS = 9,
@@ -17,7 +18,6 @@ const G = 9.8,
   LAG = 2.2, // 몸을 따라오게 하는 정도(1/초)
   SIDE = 55, // 옆 매듭과 함께 움직이는 정도
   STEP = 1 / 90;
-const { clamp, smoothstep, lerp } = THREE.MathUtils;
 
 const table = () => {
   const t = new THREE.DataArrayTexture(new Uint16Array(N * 4 * 2), COLS, ROWS, 2);
@@ -182,8 +182,7 @@ export class Cape {
       this.fresh = false;
     }
     this.t += dt;
-    const t = this.t,
-      k = 1 - Math.exp(-dt * 14);
+    const k = 1 - Math.exp(-dt * 14);
     v.x += ((M[12] - O[12]) / dt - v.x) * k;
     v.y += ((M[13] - O[13]) / dt - v.y) * k;
     v.z += ((M[14] - O[14]) / dt - v.z) * k;

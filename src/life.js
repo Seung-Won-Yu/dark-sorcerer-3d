@@ -1,10 +1,9 @@
 // 성 안에서 스스로 움직이는 것들: 기둥에 걸린 찢긴 천, 사슬에 매달린 향로, 까마귀
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { clamp, damp, smoothstep, rnd } from './base.js';
 import { magicU, WITCH } from './magic.js';
 
-const rnd = (a, b) => a + Math.random() * (b - a),
-  { clamp, smoothstep, damp } = THREE.MathUtils;
 /** 바람: 충격이 난 자리에서 퍼지는 돌풍 */
 export const windU = { uTime: { value: 0 }, uGust: { value: new THREE.Vector4(0, 0, 0, 99) } };
 export const gust = (at, power = 1) => windU.uGust.value.set(at.x, at.z, power, 0);

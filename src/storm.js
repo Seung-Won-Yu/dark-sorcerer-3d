@@ -1,9 +1,8 @@
 // 창밖의 폭풍: 흐르는 구름, 번개 줄기, 창 모양으로 드는 빛, 뒤늦게 오는 천둥
 import * as THREE from 'three';
+import { clamp, damp, rnd } from './base.js';
 
-const { damp, clamp } = THREE.MathUtils,
-  rnd = (a, b) => a + Math.random() * (b - a),
-  pickOf = (a) => a[Math.floor(Math.random() * a.length)];
+const pickOf = (a) => a[Math.floor(Math.random() * a.length)];
 const END = -32.08; // 왕좌 뒤 큰 창이 있는 z
 
 /** uSky: [번쩍이는 밝기, 번개가 친 쪽의 방위각, 줄기 모양의 씨앗, 줄기의 밝기], uSkyL: 창으로 드는 빛이 오는 쪽, uSkyT: 구름이 흐른 시간 */

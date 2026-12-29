@@ -1,12 +1,22 @@
 // 화면을 바꾸는 일(주소의 # 포함)과 두 화면: 동작 하나하나를 돌려 보는 '동작 보기', 모델을 뜯어 보는 '모델링 보기'
 import * as THREE from 'three';
+import { $, WALK, RUN, BACK, FLY, clamp, damp, lessMotion } from './base.js';
+import { view, scene, camera, renderer, hero, resize } from './screen.js';
+import { rig, key, moon, fireRim, low, blast, ember, torch, throneLight, braziers } from './light.js';
+import { slope, SEAT } from './ground.js';
+import { cam, ptr } from './follow.js';
 import { partU } from './skin.js';
+import { sound } from './audio.js';
+import { S, motion, clips, bones, cape, contact, dur, put, tipAt } from './hero.js';
+import { RULE, begin, silence } from './acts.js';
+import { setStage, dispel, fires } from './room.js';
+import { thud } from './walk.js';
+import { finish } from './finish.js';
+import { input } from './keys.js';
 import { setupShow } from './show.js';
 import { t, seconds } from './lang.js';
 
-const $ = (id) => document.getElementById(id),
-  { clamp, damp } = THREE.MathUtils,
-  FPS = 30;
+const FPS = 30;
 /** [동작, 화면에 보일 이름, 한 줄 설명] */
 const GROUPS = [
   [
@@ -85,8 +95,14 @@ const PARTS = {
   후드와망토: ['두건과 망토', [0, 0.18, -1.35]],
 };
 
-export function setupViews(app) {
-  const { S, cam, view, hero, bones, motion, clips, scene, sk, input, ptr } = app;
+/** 초마다 나아가는 거리(m) */
+const SPEED = { 걷기: WALK.v, 뛰기: RUN.v, 뒷걸음: -BACK.v, 활공: FLY.v },
+  LAMPS = { key, moon, fireRim, low, dim: [blast, ember, torch, throneLight, ...braziers] },
+  /** 모델링 화면에서 성을 치워도 남는 것 */
+  ROOM = [hero, rig, torch.target, ...LAMPS.dim];
+
+/** sk: 몸을 이루는 그물, parts: 부품마다 이름과 범위 */
+export function setupViews(sk, parts) {
   const names = {};
   // ───────── 동작 보기
   const M = { n: '마법진', t: 0, speed: 1, play: true, loop: true, seq: 0, rest: 0, z: -8, yaw: 0, path: false };
@@ -102,7 +118,7 @@ export function setupViews(app) {
       const b = document.createElement('button');
       b.className = 'row';
       b.dataset.clip = n;
-      b.innerHTML = `<span>${t(label)}</span><i>${seconds(app.dur(n))}</i>`;
+      b.innerHTML = `<span>${t(label)}</span><i>${seconds(dur(n))}</i>`;
       b.addEventListener('click', () => pick(n));
       g.append(b);
     }
@@ -113,7 +129,7 @@ export function setupViews(app) {
     seated = new Set(['앉기', '앉아있기', '턱괴기', '일어서기']),
     flying = new Set(['부양', '활공']);
   function pick(n, t = 0) {
-    if (n !== '불끄기') app.fires(true);
+    if (n !== '불끄기') fires(true);
     M.n = n;
     M.t = t;
     M.play = true;
@@ -127,9 +143,9 @@ export function setupViews(app) {
   /** 동작마다 서는 자리. 앉는 동작은 왕좌에서 한다 */
   function place() {
     const sit = seated.has(M.n);
-    if (sit) hero.position.copy(app.SEAT);
+    if (sit) hero.position.copy(SEAT);
     else if (M.sat || M.first || !moving.has(M.n) || Math.abs(hero.position.x) > 1) hero.position.set(0, 0, -8);
-    hero.position.y = app.slope(hero.position.z);
+    hero.position.y = slope(hero.position.z);
     if (sit !== !!M.sat || M.first) {
       cam.at.copy(hero.position).y += 1.1;
       cam.dy = cam.yaw = sit ? 0.42 : 0.5;
@@ -142,8 +158,8 @@ export function setupViews(app) {
   }
   /** 처음부터 다시: 소리와 효과가 나올 준비를 한다 */
   function start() {
-    app.silence();
-    S.att = app.begin(M.n, M.t, M.speed === 1 && M.play);
+    silence();
+    S.att = begin(M.n, M.t, M.speed === 1 && M.play);
     S.head = 0;
     M.base = hero.position.clone();
   }
@@ -166,7 +182,7 @@ export function setupViews(app) {
       motion.write(motion.eval({ [M.n]: [1, f / FPS] }, motion.out));
       hero.updateMatrixWorld(true);
       inv.copy(hero.matrixWorld).invert();
-      P[0].push(v.copy(app.tipAt()).applyMatrix4(inv).clone());
+      P[0].push(v.copy(tipAt()).applyMatrix4(inv).clone());
       ['HandL', 'FootL', 'FootR'].forEach((b, i) => P[i + 1].push(bones[b].getWorldPosition(v).applyMatrix4(inv).clone()));
     }
     P.forEach((p, i) => {
@@ -196,7 +212,7 @@ export function setupViews(app) {
   };
   function motionTick(real) {
     const c = clips[M.n],
-      D = app.dur(M.n),
+      D = dur(M.n),
       hold = M.scrub || !M.play,
       dt = hold ? 0 : real * M.speed,
       was = M.t;
@@ -226,13 +242,13 @@ export function setupViews(app) {
     S.attW = 1;
     S.fl = flying.has(M.n);
     S.flW = S.fl ? 1 : damp(S.flW, 0, 6, real);
-    S.v = M.n in app.SPEED && !hold ? Math.max(app.SPEED[M.n], 0) : 0;
+    S.v = M.n in SPEED && !hold ? Math.max(SPEED[M.n], 0) : 0;
     S.turn = S.bv = S.look = 0;
-    if (M.n in app.SPEED) {
-      hero.position.z += app.SPEED[M.n] * (hold ? M.t - was : dt);
+    if (M.n in SPEED) {
+      hero.position.z += SPEED[M.n] * (hold ? M.t - was : dt);
       if (hero.position.z > 380 || hero.position.z < -17) hero.position.z = -8;
       hero.position.y = 0;
-      const C = app.contact[M.n];
+      const C = contact[M.n];
       if (C && !hold)
         C.forEach((x, i) => (was / D <= M.t / D ? x > was / D && x <= M.t / D : x > was / D || x <= M.t / D) && step(i));
     }
@@ -244,9 +260,9 @@ export function setupViews(app) {
     } else if (M.n !== '순간이동') S.head = 0;
     if (hold) motion.cut();
     motion.key ??= 'view';
-    app.put(motion.step({ W: { [M.n]: [1, M.t, M.speed] } }, 'v' + M.seq, dt || 1e-4, 0.5));
+    put(motion.step({ W: { [M.n]: [1, M.t, M.speed] } }, 'v' + M.seq, dt || 1e-4, 0.5));
     const act = !c.loop;
-    app.finish(
+    finish(
       dt,
       {
         ...still,
@@ -266,8 +282,8 @@ export function setupViews(app) {
   }
   const step = (i) => {
     const run = M.n === '뛰기';
-    app.thud(i, run ? 2.2 : 1);
-    if (M.speed === 1) app.sound()?.play('발' + (1 + i + 2 * (Math.random() < 0.5)), { gain: run ? 0.85 : 0.4 });
+    thud(i, run ? 2.2 : 1);
+    if (M.speed === 1) sound.play('발' + (1 + i + 2 * (Math.random() < 0.5)), { gain: run ? 0.85 : 0.4 });
   };
   function paintMotion() {
     list.querySelectorAll('[data-clip]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.clip === M.n));
@@ -278,9 +294,9 @@ export function setupViews(app) {
     $('loop').setAttribute('aria-pressed', M.loop);
     $('path').setAttribute('aria-pressed', M.path);
     $('legend').hidden = !M.path;
-    const D = app.dur(M.n);
+    const D = dur(M.n);
     $('marks').replaceChildren(
-      ...(app.rule[M.n]?.hit || []).map((h) => {
+      ...(RULE[M.n]?.hit || []).map((h) => {
         const i = document.createElement('i');
         i.style.left = (h / D) * 100 + '%';
         return i;
@@ -293,20 +309,20 @@ export function setupViews(app) {
   }
   const toggle = () => {
     M.play = !M.play;
-    if (!M.play) app.silence();
-    if (M.play && !clips[M.n].loop && M.t >= app.dur(M.n) - 0.02) {
+    if (!M.play) silence();
+    if (M.play && !clips[M.n].loop && M.t >= dur(M.n) - 0.02) {
       M.t = 0;
       start();
     }
     paintMotion();
   };
   const seek = (t) => {
-    const D = app.dur(M.n);
-    if (M.n in app.SPEED) hero.position.z += app.SPEED[M.n] * (t - M.t);
+    const D = dur(M.n);
+    if (M.n in SPEED) hero.position.z += SPEED[M.n] * (t - M.t);
     M.t = clamp(t, 0, D);
     M.rest = 0;
-    app.silence();
-    S.att = app.begin(M.n, M.t, false);
+    silence();
+    S.att = begin(M.n, M.t, false);
     motion.cut();
   };
   $('playpause').addEventListener('click', toggle);
@@ -321,7 +337,7 @@ export function setupViews(app) {
   document.querySelectorAll('[data-speed]').forEach((b) =>
     b.addEventListener('click', () => {
       M.speed = +b.dataset.speed;
-      app.silence(); // 이미 튼 소리는 바뀐 빠르기와 맞지 않는다
+      silence(); // 이미 튼 소리는 바뀐 빠르기와 맞지 않는다
       paintMotion();
     }),
   );
@@ -334,13 +350,13 @@ export function setupViews(app) {
   );
   $('seek').addEventListener('input', () => {
     M.scrub = true;
-    seek(($('seek').value / 1000) * app.dur(M.n));
+    seek(($('seek').value / 1000) * dur(M.n));
   });
   for (const e of ['change', 'pointerup']) $('seek').addEventListener(e, () => (M.scrub = false));
 
   // ───────── 모델링 보기
-  const P = { look: 'final', ex: 0, exTo: 0, light: 0, spin: !app.lessMotion.matches, only: -1 },
-    byName = app.parts.map((p, i) => ({ ...p, i, label: PARTS[p.name][0] }));
+  const P = { look: 'final', ex: 0, exTo: 0, light: 0, spin: !lessMotion.matches, only: -1 },
+    byName = parts.map((p, i) => ({ ...p, i, label: PARTS[p.name][0] }));
   byName.forEach((p) => partU.uOff.value[p.i].set(...PARTS[p.name][1]));
   const total = byName.reduce((a, p) => a + p.triangles, 0),
     points = [...new Set(sk.map((o) => o.geometry.attributes.position))].reduce((a, p) => a + p.count, 0),
@@ -406,7 +422,7 @@ export function setupViews(app) {
     m.customProgramCacheKey = () => 'look' + kind + !!map + cut;
     m.onBeforeCompile = (s) => {
       const extra = {};
-      base.onBeforeCompile({ uniforms: extra, vertexShader: '', fragmentShader: '' }, app.renderer); // 천 그림과 부품 값을 그대로 물려받는다
+      base.onBeforeCompile({ uniforms: extra, vertexShader: '', fragmentShader: '' }, renderer); // 천 그림과 부품 값을 그대로 물려받는다
       Object.assign(s.uniforms, extra, partU, { uHue: { value: hues }, uCut: { value: map || null } });
       if (kind in FRAG) {
         const alpha = cut > 0;
@@ -456,7 +472,7 @@ export function setupViews(app) {
     m.customProgramCacheKey = () => 'wire';
     m.onBeforeCompile = (s) => {
       const extra = {};
-      base.onBeforeCompile({ uniforms: extra, vertexShader: '', fragmentShader: '' }, app.renderer);
+      base.onBeforeCompile({ uniforms: extra, vertexShader: '', fragmentShader: '' }, renderer);
       Object.assign(s.uniforms, extra, partU);
     };
     return (made[key] = m);
@@ -551,7 +567,7 @@ export function setupViews(app) {
   stand.receiveShadow = true;
   stand.visible = false;
   scene.add(stand);
-  const keep = new Set([...app.keep, stand]);
+  const keep = new Set([...ROOM, stand]);
   let saved = null;
   function studio(on) {
     if (on && !saved) {
@@ -617,11 +633,11 @@ export function setupViews(app) {
     partU.uEx.value = P.ex;
     const flat = P.ex > 0 || P.only >= 0;
     sk.forEach((o) => (o.castShadow = !flat && !['눈', '불씨'].includes(o.userData.mat)));
-    app.put(motion.step({ W: { 서있기: [1, P.t % app.dur('서있기'), 1] } }, 'model', dt, 0.5));
+    put(motion.step({ W: { 서있기: [1, P.t % dur('서있기'), 1] } }, 'model', dt, 0.5));
     hero.position.set(0, 0, 0);
     hero.rotation.set(0, 0, 0);
     hero.updateMatrixWorld(true);
-    app.cape.step(dt);
+    cape.step(dt);
     if (rigView.visible) poseRig();
     if (P.spin && !ptr.size && !cam.free) cam.dy += dt * 0.28;
     cam.free = Math.max(0, cam.free - dt);
@@ -632,15 +648,15 @@ export function setupViews(app) {
     A.copy(P.at || A.set(0, 1.06 + 0.1 * P.ex, 0));
     cam.at.lerp(A, 1 - Math.exp(-7 * dt));
     const c = Math.cos(cam.pitch);
-    app.camera.position.set(
+    camera.position.set(
       cam.at.x + Math.sin(cam.yaw) * c * cam.dist,
       Math.max(cam.at.y + Math.sin(cam.pitch) * cam.dist, 0.08),
       cam.at.z + Math.cos(cam.yaw) * c * cam.dist,
     );
-    app.camera.lookAt(cam.at);
-    app.rig.position.set(0, 0, 0);
-    app.rig.rotation.y = cam.yaw + P.light;
-    const L = app.lamps;
+    camera.lookAt(cam.at);
+    rig.position.set(0, 0, 0);
+    rig.rotation.y = cam.yaw + P.light;
+    const L = LAMPS;
     L.key.intensity = 2.7;
     L.moon.intensity = 5.2;
     L.moon.position.x = 3.4;
@@ -669,7 +685,7 @@ export function setupViews(app) {
   });
 
   // ───────── 화면 바꾸기
-  const show = setupShow(app);
+  const show = setupShow();
   function open(name, withIntro = false) {
     if (name === view.name && view.started) return;
     view.started = true;
@@ -691,7 +707,7 @@ export function setupViews(app) {
       view.near = 1.4;
       return;
     }
-    app.silence();
+    silence();
     Object.assign(S, {
       att: null,
       attW: 0,
@@ -713,9 +729,9 @@ export function setupViews(app) {
       nod: 0,
       rest: 0,
     });
-    app.dispel();
+    dispel();
     show.reset();
-    app.setStage();
+    setStage();
     path.visible = false;
     studio(name === 'model');
     motion.cut();
@@ -748,7 +764,7 @@ export function setupViews(app) {
       Object.assign(cam, { yaw: 0.42, dy: 0.42, pitch: -0.12, dp: -0.12, dist: 4.3, dd: 4.3, shake: 0, bob: 0 });
       cam.at.set(0, 1.12, -11);
     }
-    app.resize();
+    resize();
   }
   function motionKey(e) {
     const i = order.indexOf(M.n);

@@ -1,8 +1,7 @@
 // 조작 화면의 단추와 조이스틱. 넓은 화면에서는 이동·공격·마법·몸짓으로 나눠 늘어놓고,
 // 좁은 화면과 휴대폰에서는 자주 쓰는 다섯 개만 두고 나머지는 '더 보기'에서 펼친다
+import { $ } from './base.js';
 import { t } from './lang.js';
-
-const $ = (id) => document.getElementById(id);
 
 /** input: 지금 누르고 있는 방향, attack: 동작 하나를 시작하는 함수 */
 export function setupHud({ input, attack }) {

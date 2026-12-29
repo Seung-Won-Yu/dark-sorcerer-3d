@@ -1,19 +1,10 @@
 // 페이지를 진짜 Chrome으로 열어 등장, 동작, 싸움, 네 화면, 되살리기, 휴대폰, 받기 실패를 해 보는 검사.
 // 쓰는 법: node tools/play.mjs [검사 이름…]   이름이 없으면 모두 한다.
 // 시간은 손으로 돌려서(demo.tick) 컴퓨터가 느려도 결과가 같다. 걸리면 그때 화면을 SHOTS 폴더에 남긴다
-import { spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serve, launch, wait } from './browser.mjs';
-
-if (!globalThis.WebSocket) {
-  // Node 20과 21은 켜 주어야 쓸 수 있다
-  const r = spawnSync(process.execPath, ['--experimental-websocket', '--no-warnings', ...process.argv.slice(1)], {
-    stdio: 'inherit',
-  });
-  process.exit(r.status ?? 1);
-}
 
 const SHOTS = process.env.SHOTS ?? join(tmpdir(), 'sorcerer-shots'),
   LIMIT = 150e3, // 한 검사에 줄 수 있는 시간

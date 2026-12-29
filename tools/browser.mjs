@@ -1,12 +1,19 @@
 // 컴퓨터에 깔린 Chrome을 따로 띄워 페이지를 열고 누르고 재는 도구. 설치할 것은 없다(Node 20 이상).
 // play.mjs가 쓴다. 쓰던 Chrome과는 다른 임시 프로필로 떠서 서로 건드리지 않는다
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+if (!globalThis.WebSocket) {
+  // Node 20과 21은 켜 주어야 쓸 수 있다. 이 파일을 불러 쓰는 도구를 통째로 다시 띄운다
+  const r = spawnSync(process.execPath, ['--experimental-websocket', '--no-warnings', ...process.argv.slice(1)], {
+    stdio: 'inherit',
+  });
+  process.exit(r.status ?? 1);
+}
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TYPE = {
   '.html': 'text/html; charset=utf-8',

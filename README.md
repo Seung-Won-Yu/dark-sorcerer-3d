@@ -161,6 +161,7 @@ Vanilla JavaScript · Three.js · Blender · Python
 | 24 | **실제 화면 검사** ([e79b1fe](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/e79b1fe)) | 올릴 때마다 진짜 브라우저로 등장부터 싸움까지 해 보게 했습니다. |
 | 25 | **마무리 점검** ([e6fee81](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/e6fee81), [35a8ef7](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/35a8ef7)) | 모든 화면의 정렬선과 단추 높이를 맞추고, 연결이 끊겨도 다시 받거나 이유를 알리게 했습니다. |
 | 26 | **빨리 열기** ([137d763](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/137d763), [04f0c66](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/04f0c66)) | 여는 데 필요한 것만 먼저 받고, 받는 동안 그래픽 준비를 끝내 두게 했습니다. |
+| 27 | **이어받기 정리** ([5819e27](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/5819e27), [7b367dd](https://github.com/Seung-Won-Yu/dark-sorcerer-3d/commit/7b367dd)) | 다시 1,799줄로 불어난 `main.js`를 맡은 일별로 나누고, 같은 조작을 해서 두 판이 똑같이 움직이는지 견주는 도구를 넣었습니다. |
 
 </details>
 
@@ -222,40 +223,58 @@ python3 -m http.server 8000
 ```
 index.html          화면 틀과 먼저 뜨는 첫 화면
 src/
-  main.js           조립: 자료 받기, 동작과 상태, 매 프레임의 순서
-  early.js          코드를 다 받기 전에 큰 자료부터 부르기
-  warm.js           받는 동안 대역으로 재질을 미리 준비하기
-  base.js           여러 파일이 함께 쓰는 값과 짧은 함수
-  screen.js         그리는 도구, 화각, 느릴 때 해상도 낮추기
-  light.js          달빛, 화로, 지팡이 불
-  hall.js           성 짓기
-  floor.js flame.js 바닥과 불꽃
-  mirror.js         바닥에 비치는 모습
-  ground.js         계단 높이, 벽과 기둥
-  body.js           갑옷과 천을 뼈대에 묶기
-  skeleton.js       관절 계산(이중 사원수)
-  legs.js           계단에서 무릎 굽히기
-  follow.js         따라가는 카메라
+  main.js           조립: 자료를 받아 성과 인물을 세우고 화면을 돌리기 시작한다
+
+  조작과 동작
+  keys.js  hud.js   자판, 화면의 단추와 조이스틱
+  walk.js           매 장면: 누른 방향으로 걷고 돌고 앉으며 동작을 섞는다
+  acts.js           동작을 시작하고 잇는 규칙: 공격, 맞기, 떠오르기, 왕좌
+  strike.js         맞는 순간의 불티, 빛, 흔들림
+  finish.js         자세가 정해진 뒤: 고개, 망토, 발, 불빛, 카메라
+  hero.js           인물의 상태와 뼈
   motion.js         동작 섞기: 속도와 가속도가 끊기지 않게 잇는다
+  legs.js follow.js 계단에서 무릎 굽히기, 따라가는 카메라
+
+  몸
+  body.js skin.js   갑옷과 천을 뼈대에 묶기, 재질
+  skeleton.js       관절 계산(이중 사원수)
   cloth.js          망토와 치마: Blender에서 계산한 천 모양을 그래픽카드에서 섞는다
   cape.js           지금의 움직임과 바람을 망토에 얹기
-  skin.js           갑옷·천 재질
-  magic.js  fx.js   마법진, 번개, 불티, 안개, 베기 궤적
   seam.js           갑옷 틈에서 새어 나오는 빛
-  storm.js          창밖의 구름과 번개, 창으로 드는 빛
-  statue.js         석상의 눈빛
-  duel.js  foe.js   싸움의 규칙과 이기고 지는 장면, 깨어난 석상
+
+  성과 효과
+  room.js           불을 끄고 켜기, 번개의 때, 초록 불빛
+  hall.js ground.js 성 짓기, 계단 높이와 벽
+  light.js flame.js 달빛, 화로, 지팡이 불, 불꽃
+  floor.js mirror.js 바닥과 바닥에 비치는 모습
+  storm.js statue.js 창밖의 구름과 번개, 석상의 눈빛
   life.js           까마귀, 향로, 기둥의 천
-  sound.js          효과음과 목소리
-  music.js          등장 곡과 세 겹의 배경 음악을 장면에 맞춰 섞는다
-  show.js           등장 장면과 부위별 전시: 카메라와 불빛의 순서
-  views.js          화면 전환, 동작 보기와 모델링 보기
-  hud.js            조작 단추와 조이스틱
-  photo.js          사진 찍기
-  lang.js           한국어와 영어
+  effects.js        화면에 뜨는 효과를 만들어 두는 곳
+  magic.js  fx.js   마법진, 번개, 불티, 안개, 베기 궤적
+
+  싸움
+  duel.js  foe.js   규칙과 이기고 지는 장면, 깨어난 석상
+  arena.js          싸움을 주인과 성에 잇기
+
+  소리
+  audio.js          받아 두고 켜고 끄기
+  sound.js music.js 효과음과 목소리, 장면에 맞춰 섞는 음악
+
+  화면
+  views.js          네 화면 바꾸기
+  show.js           등장 장면과 부위별 전시
+  motionview.js     동작 보기
+  modelview.js      모델링 보기
+  photo.js lang.js  사진 찍기, 한국어와 영어
+
+  받기와 그리기
+  early.js assets.js 큰 자료부터 부르기, 그림을 선명한 것으로 바꾸기
+  pack.js codec.js  받은 자료 풀기
+  warm.js           받는 동안 대역으로 재질을 미리 준비하기
+  screen.js         그리는 도구, 화각, 느릴 때 해상도 낮추기
   revive.js         멈춘 화면 다시 열기
-  assets.js         자료 받기, 그림을 선명한 것으로 바꾸기
-  pack.js  codec.js 받은 자료 풀기
+  base.js           여러 파일이 함께 쓰는 값과 짧은 함수
+  demo.js           검사와 콘솔에서 안을 들여다보는 창구
 assets/             웹용으로 줄인 모델·그림·소리(hero_s*.bin은 휴대폰용, *_more.bin은 열린 뒤에 채우는 주름)
 lib/                Three.js r188 (MIT)
 tools/              제작에 쓴 Blender·Python 스크립트와 검사

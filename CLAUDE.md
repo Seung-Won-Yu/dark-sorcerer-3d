@@ -11,16 +11,37 @@ git config user.name "Seung-Won-Yu"
 git config user.email "181206300+Seung-Won-Yu@users.noreply.github.com"
 ```
 
-공개 저장소라 커밋에 개인 메일이 남지 않게 위 주소를 쓴다. `gh`에 계정이 여러 개면 기본 계정을 바꾸지 말고 명령마다 `GH_TOKEN=$(gh auth token --user Seung-Won-Yu)`를 붙인다.
+공개 저장소라 커밋에 개인 메일이 남지 않게 위 주소를 쓴다.
 
-필요한 것은 Chrome, Node 20 이상, Python 3이다. 화면은 `python3 -m http.server 8000`으로 연다. Blender는 모델이나 동작을 다시 만들 때만 쓴다.
+필요한 것은 Chrome, Node 20 이상, Python 3, GitHub 명령줄 도구 `gh`이다. 화면은 `python3 -m http.server 8000`으로 연다. 자료를 만드는 스크립트는 `uvx`(uv)로 돌리고, Blender는 모델이나 동작을 다시 만들 때만 쓴다.
+
+처음 쓰는 컴퓨터라면 `gh auth login`으로 Seung-Won-Yu 계정에 한 번 로그인한다. `gh`에 계정이 여러 개면 기본 계정을 바꾸지 말고 명령마다 `GH_TOKEN=$(gh auth token --user Seung-Won-Yu)`를 붙인다. 올릴 때는 이렇게 한다.
+
+```bash
+GH_TOKEN=$(gh auth token --user Seung-Won-Yu) git -c credential.helper= -c credential.helper='!gh auth git-credential' push origin 가지이름
+```
+
+잘 받아졌는지는 `node tools/check.mjs`와 `node tools/play.mjs`가 모두 통과하는 것으로 안다.
+
+지난 작업의 기록, 저장소 주인이 좋아하고 싫어하는 것, 멈춰 둔 일은 비공개 저장소에 있다. 모양이나 분위기를 고치기 전에 읽는다.
+
+```bash
+GH_TOKEN=$(gh auth token --user Seung-Won-Yu) gh api repos/Seung-Won-Yu/dark-sorcerer-source/contents/작업기록.md -H "Accept: application/vnd.github.raw"
+```
 
 ## 고치는 순서
 
 1. 가지를 만들어 고친다.
-2. `node tools/check.mjs`와 `node tools/play.mjs`를 둘 다 통과시킨다. 뒤의 것은 진짜 Chrome으로 등장부터 싸움까지 해 보며 15초쯤 걸린다.
-3. 커밋하고 가지를 올린다. 제목은 `feat:` `fix:` `perf:` `docs:` `refactor:` `ci:` 뒤에 한국어로 쓴다. GitHub에서 같은 검사가 돈다. 문서만 고쳤으면 화면 검사는 건너뛴다. Mac 서버는 몇 분씩 순서를 기다리기도 한다.
+2. `node tools/check.mjs`와 `node tools/play.mjs`를 둘 다 통과시킨다. 뒤의 것은 진짜 Chrome으로 등장부터 싸움까지 해 보며 20초쯤 걸린다.
+3. 커밋하고 가지를 올린다. 제목은 `feat:` `fix:` `perf:` `docs:` `refactor:` `ci:` 뒤에 한국어로 쓴다. GitHub에서 같은 검사가 돈다. 문서만 고쳤으면 화면 검사는 건너뛴다. Mac 서버는 몇 분씩 순서를 기다리기도 한다. 빈 서버가 없으면 '실제 화면'이 15분 뒤 '취소'로 끝난다. 코드 문제가 아니니 `gh run rerun 번호 --failed`로 다시 건다.
 4. 가지에서 통과한 것을 본 뒤에 `main`에 합친다. 두 검사를 통과하지 않은 커밋은 GitHub가 `main`에 받지 않는다(저장소 설정의 Rules). `check.yml`의 검사 이름('코드와 자료', '실제 화면')을 바꾸면 그 설정의 이름도 함께 바꿔야 한다. 안 그러면 아무것도 올릴 수 없다. `main`에 올라가면 페이지가 바로 배포된다. 공개 주소에서 새 판이 뜨는지 확인한다.
+
+움직임을 바꾸지 않는 정리였다면 고치기 전 판과 견준다. 같은 조작을 두 판에 하고 몸, 카메라, 빛, 소리의 값을 맞대 본다.
+
+```bash
+git worktree add ../옛판 main
+node tools/compare.mjs ../옛판
+```
 
 코드 모양은 prettier `--print-width 130 --single-quote`에 맞춰져 있다(`src/manifest.js`는 빼고).
 
@@ -76,15 +97,17 @@ git config user.email "181206300+Seung-Won-Yu@users.noreply.github.com"
 | PC 300 Mbps | 6.0초 | 2.9초 |
 | 휴대폰 흉내(12 Mbps, 처리 속도 4분의 1) | 11.4초 | 3.9초 |
 
+다시 잴 때는 `node tools/load.mjs`를 쓴다. 옛 판은 폴더를 붙여(`node tools/load.mjs ../옛판`) 번갈아 잰다.
+
 지금은 재질을 준비하는 2.5초가 바닥이라, 받는 양을 더 줄여도 PC에서는 빨라지지 않는다. 해 보고 되돌린 것:
 
-- 소리 장치를 나중에 열기: 재질을 준비하는 중에 열면 0.1초가 아니라 0.29초를 막아 더 늦다. 코드보다 먼저 열면 첫 그림이 0.12초 늦다. 그래서 `main.js` 맨 앞에서 연다.
+- 소리 장치를 나중에 열기: 재질을 준비하는 중에 열면 0.1초가 아니라 0.29초를 막아 더 늦다. 코드보다 먼저 열면 첫 그림이 0.12초 늦다. 그래서 코드가 다 온 직후 `src/audio.js`에서 연다.
 - 결 무늬(`detailTexture`)를 준비를 건 뒤에 만들기: 빨라지지 않고 들쭉날쭉해진다.
 - 대역을 `visible`로 숨기며 하나씩 그리기: 딸린 빛까지 꺼져 재질을 모두 다시 준비한다. `layers`로 숨긴다.
 
 ## 시험할 때
 
-브라우저에서 `demo`로 안을 들여다본다. `demo.manual(true)` 뒤에 `demo.tick(1/60)`을 되풀이하면 시간을 손으로 돌리고, `demo.render()`로 한 장을 그린다. `demo.attack('베기')`, `demo.duel()`, `demo.views()`가 자주 쓰인다. 창을 띄우고 누르고 찍는 도구는 `tools/browser.mjs`이고, 쓰는 예는 `tools/play.mjs`에 있다.
+브라우저에서 `demo`(`src/demo.js`)로 안을 들여다본다. `demo.manual(true)` 뒤에 `demo.tick(1/60)`을 되풀이하면 시간을 손으로 돌리고, `demo.render()`로 한 장을 그린다. `demo.attack('베기')`, `demo.duel()`, `demo.views()`가 자주 쓰인다. 창을 띄우고 누르고 찍는 도구는 `tools/browser.mjs`이고, 쓰는 예는 `tools/play.mjs`에 있다.
 
 ## 모델과 동작을 다시 만들 때
 
@@ -120,3 +143,4 @@ for f in character shared web; do tar -xf tools/$f.tar -C tools && rm tools/$f.t
 
 - 컴퓨터의 사파리 앱에서는 확인하지 못했다. 같은 엔진(WKWebView)으로는 1초에 열리는 것을 보았다. 휴대폰에서는 잘 되는 것을 확인했지만 초당 장수는 재지 않았다.
 - 손가락과 망토에는 뼈가 없다. 손 쥠과 천은 모양 바꾸기와 계산으로 한다.
+- `tools/character`와 `tools/shared`의 Blender 스크립트는 2026-12-29에 부르는 곳이 없는 함수 33개를 뺐다. 문법과 부르는 이름만 확인했고, 처음부터 다시 조립해 보지는 않았다. 조립하다 없는 이름이 나오면 커밋 `7b367dd`의 앞 판에서 찾는다.
